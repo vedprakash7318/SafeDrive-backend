@@ -35,7 +35,8 @@ export const getPublicSettings = async (req, res) => {
       settings: {
         websiteOfferText: settings.websiteOfferText,
         supportPhone: settings.supportPhone,
-        supportEmail: settings.supportEmail
+        supportEmail: settings.supportEmail,
+        homepagePricing: settings.homepagePricing
       }
     });
   } catch (error) {

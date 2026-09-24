@@ -1830,7 +1830,16 @@ export const updateSettings = async (req, res) => {
       sosRateLimitHours,
       sosRateLimitCount,
       isCODEnabled,
-      websiteOfferText
+      websiteOfferText,
+      homepagePricing,
+      shipprimePickupName,
+      shipprimePickupAddress1,
+      shipprimePickupCity,
+      shipprimePickupState,
+      shipprimePickupCountry,
+      shipprimePickupPincode,
+      shipprimePickupPhone,
+      shipprimeReturnName
     } = req.body;
 
     let settings = await SystemSetting.findOne();
@@ -1860,6 +1869,15 @@ export const updateSettings = async (req, res) => {
     if (sosRateLimitCount !== undefined) settings.sosRateLimitCount = Number(sosRateLimitCount);
     if (isCODEnabled !== undefined) settings.isCODEnabled = Boolean(isCODEnabled);
     if (websiteOfferText !== undefined) settings.websiteOfferText = websiteOfferText;
+    if (homepagePricing !== undefined) settings.homepagePricing = homepagePricing;
+    if (shipprimePickupName !== undefined) settings.shipprimePickupName = shipprimePickupName;
+    if (shipprimePickupAddress1 !== undefined) settings.shipprimePickupAddress1 = shipprimePickupAddress1;
+    if (shipprimePickupCity !== undefined) settings.shipprimePickupCity = shipprimePickupCity;
+    if (shipprimePickupState !== undefined) settings.shipprimePickupState = shipprimePickupState;
+    if (shipprimePickupCountry !== undefined) settings.shipprimePickupCountry = shipprimePickupCountry;
+    if (shipprimePickupPincode !== undefined) settings.shipprimePickupPincode = shipprimePickupPincode;
+    if (shipprimePickupPhone !== undefined) settings.shipprimePickupPhone = shipprimePickupPhone;
+    if (shipprimeReturnName !== undefined) settings.shipprimeReturnName = shipprimeReturnName;
 
     await settings.save();
 

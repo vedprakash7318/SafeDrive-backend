@@ -1,4 +1,5 @@
 import axios from 'axios';
+import SystemSetting from '../models/SystemSetting.js';
 
 const SHIPPRIME_BASE_URL = 'https://api.shipprime.live';
 
@@ -22,6 +23,18 @@ export const createForwardShipment = async (order) => {
 
   const actualAmount = order.grandTotal || order.amount || 0;
 
+  // Fetch ShipPrime Settings
+  const settings = await SystemSetting.findOne() || {};
+  const pickupAddress = {
+    name: settings.shipprimePickupName || 'SafeDrive HQ',
+    address1: settings.shipprimePickupAddress1 || 'SafeDrive Headquarters',
+    city: settings.shipprimePickupCity || 'Delhi',
+    state: settings.shipprimePickupState || 'Delhi',
+    country: settings.shipprimePickupCountry || 'India',
+    pincode: settings.shipprimePickupPincode || '110001',
+    phone: settings.shipprimePickupPhone || '9876543210'
+  };
+
   // Construct payload from order details
   const payload = {
     clientReferenceId: order.orderNumber || order._id.toString(),
@@ -37,15 +50,7 @@ export const createForwardShipment = async (order) => {
       pincode: order.pincode || '110001',
       phone: phone
     },
-    pickupAddress: {
-      name: 'SafeDrive HQ',
-      address1: 'SafeDrive Headquarters',
-      city: 'Delhi',
-      state: 'Delhi',
-      country: 'India',
-      pincode: '110001',
-      phone: '9876543210'
-    },
+    pickupAddress: pickupAddress,
     paymentMethod: order.paymentMethod === 'COD' ? 'COD' : 'PREPAID',
     amount: actualAmount,
     collectibleAmount: order.paymentMethod === 'COD' ? actualAmount : 0,
@@ -125,6 +130,18 @@ export const createReturnShipment = async (order) => {
   const token = process.env.SHIPPRIME_API_KEY;
   if (!token) throw new Error('SHIPPRIME_API_KEY is not defined.');
 
+  // Fetch ShipPrime Settings
+  const settings = await SystemSetting.findOne() || {};
+  const deliveryAddressReturn = {
+    name: settings.shipprimeReturnName || 'SafeDrive HQ Return',
+    address1: settings.shipprimePickupAddress1 || 'SafeDrive Headquarters',
+    city: settings.shipprimePickupCity || 'Delhi',
+    state: settings.shipprimePickupState || 'Delhi',
+    country: settings.shipprimePickupCountry || 'India',
+    pincode: settings.shipprimePickupPincode || '110001',
+    phone: settings.shipprimePickupPhone || '9876543210'
+  };
+
   const payload = {
     clientReferenceId: `RTN-${order.orderNumber || order._id.toString()}-${Date.now()}`,
     orderId: order.orderNumber || order._id.toString(),
@@ -143,15 +160,7 @@ export const createReturnShipment = async (order) => {
       pincode: order.pincode || '110001',
       phone: phone.length === 10 ? phone : '9999999999'
     },
-    deliveryAddress: {
-      name: 'SafeDrive HQ Return',
-      address1: 'SafeDrive Headquarters',
-      city: 'Delhi',
-      state: 'Delhi',
-      country: 'India',
-      pincode: '110001',
-      phone: '9876543210'
-    }
+    deliveryAddress: deliveryAddressReturn
   };
 
   try {

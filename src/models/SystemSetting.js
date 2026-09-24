@@ -24,7 +24,26 @@ const systemSettingSchema = new mongoose.Schema({
   isCODEnabled: { type: Boolean, default: true },
   partnerDashboardMessage: { type: String, default: 'Welcome to your new Partner Portal. Manage your inventory, activate tags for your customers, and track your sales all in one place.' },
   partnerShopMessage: { type: String, default: 'Welcome to our partner shop. Here you can buy tags and other accessories.' },
-  websiteOfferText: { type: String, default: 'Smart Vehicle QR Safety Tag at just ₹299' }
+  websiteOfferText: { type: String, default: 'Smart Vehicle QR Safety Tag at just ₹299' },
+  homepagePricing: {
+    type: [{
+      cardType: { type: String, enum: ['PHYSICAL', 'DIGITAL'], default: 'PHYSICAL' },
+      title: { type: String, default: '' },
+      description: { type: String, default: '' },
+      price: { type: Number, default: 0 },
+      originalPrice: { type: Number, default: 0 },
+      features: [{ type: String }]
+    }],
+    default: []
+  },
+  shipprimePickupName: { type: String, default: 'SafeDrive HQ' },
+  shipprimePickupAddress1: { type: String, default: 'SafeDrive Headquarters' },
+  shipprimePickupCity: { type: String, default: 'Delhi' },
+  shipprimePickupState: { type: String, default: 'Delhi' },
+  shipprimePickupCountry: { type: String, default: 'India' },
+  shipprimePickupPincode: { type: String, default: '110001' },
+  shipprimePickupPhone: { type: String, default: '9876543210' },
+  shipprimeReturnName: { type: String, default: 'SafeDrive HQ Return' }
 }, { timestamps: true });
 
 export default mongoose.model('SystemSetting', systemSettingSchema);
