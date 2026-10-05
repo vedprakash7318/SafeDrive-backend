@@ -3142,6 +3142,30 @@ export const deleteContactMessage = async (req, res) => {
   }
 };
 
+export const generateShipPrimeLabel = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await Order.findById(id);
+    
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    if (!order.trackingNumber) {
+      return res.status(400).json({ success: false, message: 'Order does not have an AWB / Tracking Number yet.' });
+    }
+
+    if (!order.shippingLabelUrl) {
+      return res.status(400).json({ success: false, message: 'Label URL not found. Ensure the order was properly dispatched via ShipPrime.' });
+    }
+
+    return res.json({ success: true, labelUrl: order.shippingLabelUrl });
+  } catch (error) {
+    console.error('Error fetching label:', error);
+    res.status(500).json({ success: false, message: error.message || 'Server Error' });
+  }
+};
+
 export const cancelShipPrimeOrder = async (req, res) => {
   try {
     const { id } = req.params;
@@ -3233,6 +3257,47 @@ export const returnShipPrimeOrder = async (req, res) => {
     res.json({ success: true, message: 'Return shipment initiated successfully', order });
   } catch (error) {
     console.error('Return Shipment Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+import { trackForwardShipments, trackReturnShipments, getWalletBalance } from '../utils/shipprimeService.js';
+
+export const trackShipPrimeOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await Order.findById(id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+    if (!order.trackingNumber) {
+      return res.status(400).json({ success: false, message: 'No tracking number associated with this order' });
+    }
+
+    let trackRes;
+    if (order.deliveryStatus === 'RETURNED' || order.trackingNumber.startsWith('RTN-')) {
+      trackRes = await trackReturnShipments([order.trackingNumber]);
+    } else {
+      trackRes = await trackForwardShipments([order.trackingNumber]);
+    }
+
+    if (trackRes.success && trackRes.results && trackRes.results.length > 0) {
+      res.json({ success: true, tracking: trackRes.results[0] });
+    } else {
+      res.status(400).json({ success: false, message: 'Could not fetch tracking data or no updates yet.' });
+    }
+  } catch (error) {
+    console.error('Tracking Error:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const getShipPrimeWallet = async (req, res) => {
+  try {
+    const walletData = await getWalletBalance();
+    res.json({ success: true, wallet: walletData });
+  } catch (error) {
+    console.error('Wallet Error:', error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

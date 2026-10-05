@@ -18,46 +18,56 @@ export const initShipprimeCron = () => {
         return;
       }
 
-      // Group by awb
-      const awbToOrder = {};
-      const awbList = activeOrders.map(o => {
-        awbToOrder[o.trackingNumber] = o;
-        return o.trackingNumber;
-      });
+      const forwardOrders = activeOrders.filter(o => o.deliveryStatus === 'DISPATCHED');
+      const returnOrders = activeOrders.filter(o => o.deliveryStatus === 'RETURNED');
 
-      // Track in batches (let's say 50 at a time to not overload)
-      const batchSize = 50;
-      for (let i = 0; i < awbList.length; i += batchSize) {
-        const batchAwbs = awbList.slice(i, i + batchSize);
-        const trackRes = await shipprimeService.trackShipments(batchAwbs);
-        
-        if (trackRes.success && trackRes.results) {
-          for (const result of trackRes.results) {
-            const order = awbToOrder[result.awb];
-            if (!order) continue;
+      const processBatches = async (orders, trackFn) => {
+        if (orders.length === 0) return;
+        const awbToOrder = {};
+        const awbList = orders.map(o => {
+          awbToOrder[o.trackingNumber] = o;
+          return o.trackingNumber;
+        });
 
-            const spStatus = result.status?.toUpperCase();
-            
-            // Map ShipPrime status to SafeDrive status
-            let updated = false;
-            if (spStatus === 'DELIVERED' && order.deliveryStatus !== 'DELIVERED') {
-              order.deliveryStatus = 'DELIVERED';
-              updated = true;
-            } else if (spStatus === 'RTO' && order.deliveryStatus !== 'RETURNED') {
-              order.deliveryStatus = 'RETURNED';
-              updated = true;
-            } else if (spStatus === 'CANCELLED' && order.deliveryStatus !== 'CANCELLED') {
-              order.deliveryStatus = 'CANCELLED';
-              updated = true;
-            }
+        const batchSize = 50;
+        for (let i = 0; i < awbList.length; i += batchSize) {
+          const batchAwbs = awbList.slice(i, i + batchSize);
+          const trackRes = await trackFn(batchAwbs);
+          
+          if (trackRes.success && trackRes.results) {
+            for (const result of trackRes.results) {
+              const order = awbToOrder[result.awb];
+              if (!order) continue;
 
-            if (updated) {
-              await order.save();
-              console.log(`Order ${order.orderNumber} status auto-updated to ${order.deliveryStatus}`);
+              const spStatus = result.status?.toUpperCase() || result.currentStatus?.toUpperCase();
+              
+              let updated = false;
+              if (spStatus === 'DELIVERED' && order.deliveryStatus !== 'DELIVERED') {
+                order.deliveryStatus = 'DELIVERED';
+                updated = true;
+              } else if (spStatus === 'DELIVERED_TO_SELLER' && order.deliveryStatus !== 'DELIVERED_TO_SELLER') {
+                order.deliveryStatus = 'DELIVERED_TO_SELLER';
+                updated = true;
+              } else if (spStatus === 'RTO' && order.deliveryStatus !== 'RETURNED') {
+                order.deliveryStatus = 'RETURNED';
+                updated = true;
+              } else if (spStatus === 'CANCELLED' && order.deliveryStatus !== 'CANCELLED') {
+                order.deliveryStatus = 'CANCELLED';
+                updated = true;
+              }
+
+              if (updated) {
+                await order.save();
+                console.log(`Order ${order.orderNumber} status auto-updated to ${order.deliveryStatus}`);
+              }
             }
           }
         }
-      }
+      };
+
+      await processBatches(forwardOrders, shipprimeService.trackForwardShipments);
+      await processBatches(returnOrders, shipprimeService.trackReturnShipments);
+
       console.log('ShipPrime Tracking Sync completed successfully.');
     } catch (err) {
       console.error('ShipPrime Tracking Sync Failed:', err);

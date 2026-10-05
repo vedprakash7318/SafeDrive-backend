@@ -1,0 +1,1 @@
+import puppeteer from 'puppeteer'; (async () => { const browser = await puppeteer.launch(); const page = await browser.newPage(); await page.goto('https://www.postman.com/dropship-9068/shipprime/collection/3m8k85d/shipprime-api', { waitUntil: 'networkidle2' }); const content = await page.evaluate(() => document.body.innerText); console.log(content); await browser.close(); })();

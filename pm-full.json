@@ -1,0 +1,1651 @@
+{
+  "entities": [
+    {
+      "model_id": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+      "meta": {
+        "model": "collection",
+        "action": "import",
+        "nodes": 45,
+        "size": 80
+      },
+      "data": {
+        "id": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+        "name": "ShipPrime API",
+        "owner": "19315296",
+        "lastUpdatedBy": "19315296",
+        "lastRevision": 51914787971,
+        "team": "12669785",
+        "description": "ShipPrime shipment APIs, grouped into three folders:\n\n- **Forward** — forward (outbound) shipment APIs (`/v1/forward`): delivery estimate, create AWB + label, track, cancel.\n- **Returns** — reverse-pickup (return) shipment APIs (`/v1/returns`): create AWB, track, cancel.\n- **External** — compatibility AWB tracking and order-listing APIs (`/v1/external/...`) for integrators with an existing aggregator-style integration.\n\n## Authentication\n\nAll folders use a per-shop **Bearer token** issued from the seller portal (Profile → API Setup). Paste it into the `token` collection variable; every request sends `Authorization: Bearer {{token}}`.\n\n## Variables\n\n- `base_url` — API host (prod `https://api.shipprime.live`, staging `https://staging-dev.citymall.dev/dropship`)\n- `token` — per-shop API token\n- `awb` — AWB for Forward/Returns track & cancel\n- `awb_code` — AWB for the External tracking endpoint",
+        "variables": [
+          {
+            "key": "base_url",
+            "value": "https://api.shipprime.live",
+            "type": "string"
+          },
+          {
+            "key": "token",
+            "value": "<paste shop API token from seller portal>",
+            "type": "string"
+          },
+          {
+            "key": "awb",
+            "value": "",
+            "type": "string"
+          },
+          {
+            "key": "awb_code",
+            "value": "AWB123456",
+            "type": "string"
+          }
+        ],
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "events": null,
+        "remote_id": "0",
+        "remoteLink": null,
+        "folders_order": [
+          "8009049b-97c6-40b8-b011-406fd54236f1",
+          "101336b7-b535-470c-98ec-9c2a633542e3",
+          "a9a678b0-e05e-499d-8ea4-ee06f316d867"
+        ],
+        "order": [],
+        "createdAt": "2026-09-16T06:28:49.000Z",
+        "updatedAt": "2026-09-16T06:28:49.000Z",
+        "folders": [
+          {
+            "id": "101336b7-b535-470c-98ec-9c2a633542e3",
+            "name": "Returns",
+            "description": "Reverse-pickup (return) shipment APIs. Auth: per-shop API token from the seller portal (Profile → API Setup). Paste the token into the `token` collection variable. Every request sends `Authorization: Bearer {{token}}`. `clientReferenceId` is shop-level unique among non-cancelled returns — reuse the same value only after the prior return is cancelled.\n\n## Return lifecycle\n\nAn API-created return is returned already in **`CONFIRMED`** (AWB allocated, queued with courier). Poll `GET /v1/returns/track` to follow it through the rest of the lifecycle.\n\n**Happy path:**\n\n```\nPENDING → APPROVED → CONFIRMED → OUT_FOR_PICKUP → PICKED_UP → DELIVERED_TO_SELLER\n```\n\n**Full flow (with branches):**\n\n```\nPENDING → APPROVED → CONFIRMED ─→ OUT_FOR_PICKUP ─┬─→ PICKED_UP ─┬─→ DELIVERED_TO_SELLER  (terminal)\n                                  │                  │             ├─→ QC_FAILED  (terminal, only if qcRequired)\n                                  │                  │             └─→ LOST       (terminal)\n                                  │                  └─→ NOT_PICKED ─→ OUT_FOR_PICKUP (re-attempt)\n                                  └─→ CANCELLED (terminal)\n```\n\n**Complete status list:**\n\n| `currentStatus` | Description | Terminal |\n|---|---|---|\n| `PENDING` | Return raised, awaiting approval (transient) | no |\n| `APPROVED` | Approved, queued for AWB allocation (transient) | no |\n| `CONFIRMED` | AWB allocated, queued with courier | no |\n| `OUT_FOR_PICKUP` | Courier en route to the buyer | no |\n| `PICKED_UP` | Picked up from the buyer, in transit | no |\n| `NOT_PICKED` | Pickup attempt failed (will re-attempt) | no |\n| `DELIVERED_TO_SELLER` | Returned to the seller | **yes** |\n| `QC_FAILED` | QC rejected (only when `qcRequired:true`) | **yes** |\n| `CANCELLED` | Cancelled before pickup | **yes** |\n| `LOST` | Lost in transit | **yes** |\n\nCancellation via `POST /v1/returns/{awb}/cancel` is allowed only pre-pickup; once picked up / delivered / lost it returns `409 CANCEL_FAILED`.\n\n## Error codes\n\nSuccess responses use `{ \"status\": \"SUCCESS\", ... }`; errors use a consistent `{ \"status\": \"FAILED\", \"code\": \"<CODE>\", \"message\": \"<human-readable>\" }` shape.\n\n| HTTP | code | Cause |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed JSON |\n| 400 | `VALIDATION_ERROR` | Field-level rule violation |\n| 401 | — | Missing / invalid / inactive / expired token |\n| 403 | `FORBIDDEN` | AWB does not belong to this shop |\n| 404 | `NOT_FOUND` | AWB not found |\n| 409 | `DUPLICATE_CLIENT_REFERENCE` | An active (non-cancelled) order already exists with this `clientReferenceId` |\n| 409 | `CANCEL_FAILED` | Order is past the cancel point |\n| 422 | `NOT_SERVICEABLE` | No courier could be assigned for the route (e.g. destination pincode not serviceable) |\n| 429 | — | Rate limit exceeded — back off and retry |\n| 500 | `INTERNAL_ERROR` | Unexpected server-side failure |\n| 500 | `RETURN_ORDER_CREATE_FAILED` | Order creation, AWB generation, or confirmation failed (server-side) |\n| 500 | `TRANSACTION_BEGIN_FAILED` / `TRANSACTION_COMMIT_FAILED` | DB transaction failed |",
+            "variables": null,
+            "auth": null,
+            "events": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787973,
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "folder": null,
+            "order": [
+              "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+              "71a8c5c2-a194-46d5-b62a-74dd04ed4837",
+              "bf42d022-5e0e-4613-8207-02ea69336569"
+            ],
+            "folders_order": [],
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z"
+          },
+          {
+            "id": "506082c5-c7b4-408a-b7cd-592380ca63db",
+            "name": "Tracking APIs",
+            "description": "Track shipments using AWB (Air Waybill) codes. Each response includes a `shipprime` object with clean, human-readable order details.\n\n**Authentication:** All requests require a Bearer token in the `Authorization` header. Tokens are provided directly by the ShipPrime team — there is no login/signup flow. Each token is scoped to a specific shop and only returns tracking data for that shop's orders.",
+            "variables": null,
+            "auth": null,
+            "events": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787975,
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "folder": "a9a678b0-e05e-499d-8ea4-ee06f316d867",
+            "order": [
+              "f33b03c2-6b9b-4b2e-b680-fdc9e0d4d0b7",
+              "70410da9-331c-4454-9de2-5497f8e094a9"
+            ],
+            "folders_order": [],
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z"
+          },
+          {
+            "id": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "name": "Forward",
+            "description": "Forward (outbound) shipment APIs. Auth: per-shop API token from the seller portal (Profile → API Setup). Paste the token into the `token` collection variable. Every request sends `Authorization: Bearer {{token}}`.\n\n`clientReferenceId` is your own reference for the order and is best-effort unique among non-cancelled forward orders for your shop — reuse the same value only after the prior order is cancelled.\n\nFor a forward shipment the courier picks up at the SELLER and delivers to the BUYER:\n- `pickupAddress` = seller warehouse (courier collects here)\n- `deliveryAddress` = buyer / customer (shipment is delivered here)\n\n`paymentMethod` is `PREPAID` or `COD`. For `COD`, send `collectibleAmount` (> 0) — the amount the courier collects from the buyer. `weightGrams` is the package weight in grams.\n\n`preferredTpls` is an optional, ordered list of couriers to attempt placement with; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Omit it to use your shop's default order.\n\n## Order lifecycle\n\nAn API-created forward order is returned already in **PACKED** (AWB allocated, label generated). Poll `GET /v1/forward/track` to follow it through the rest of the lifecycle.\n\n**Happy path:**\n\n```\nCONFIRMED → PACKED → SHIPPED → OUT_FOR_DELIVERY → DELIVERED\n```\n\n**Full flow (with branches):**\n\n```\nCONFIRMED ─┬─→ PACKED ─┬─→ SHIPPED ─┬─→ OUT_FOR_DELIVERY ─┬─→ DELIVERED   (terminal)\n           │           │            │                     ├─→ UNDELIVERED ─→ OUT_FOR_DELIVERY / RTO_INITIATED\n           │           │            ├─→ UNDELIVERED       └─→ RTO_INITIATED ─→ RTO   (terminal)\n           │           │            ├─→ RTO_INITIATED ─→ RTO   (terminal)\n           │           │            └─→ LOST   (terminal)\n           └─→ CANCELLED (terminal) └─→ CANCELLED (terminal)\n```\n\n**Complete status list:**\n\n| Status | Meaning | Terminal |\n|---|---|---|\n| `PENDING` | Order created, awaiting confirmation (transient) | no |\n| `CONFIRMED` | Confirmed, queued for AWB allocation (transient) | no |\n| `PACKED` | AWB allocated, label generated, ready for pickup | no |\n| `LABEL_GENERATED_ERRORED` | AWB/label generation failed; retryable | no |\n| `SHIPPED` | Picked up by courier, in transit | no |\n| `OUT_FOR_DELIVERY` | Out for delivery to the buyer | no |\n| `UNDELIVERED` | Delivery attempt failed | no |\n| `DELIVERED` | Delivered to the buyer | **yes** |\n| `RTO_INITIATED` | Return-to-origin started | no |\n| `RTO` | Returned to the seller | **yes** |\n| `RETURNED` | Returned | **yes** |\n| `CANCELLED` | Cancelled before pickup | **yes** |\n| `LOST` | Lost in transit | **yes** |\n\nCancellation via `POST /v1/forward/{awb}/cancel` is allowed only pre-pickup (`PENDING`, `CONFIRMED`, `PACKED`, `LABEL_GENERATED_ERRORED`); afterwards it returns `409 CANCEL_FAILED`.\n\n## Error codes\n\nSuccess responses use `{ \"status\": \"SUCCESS\", ... }`; errors use a consistent `{ \"status\": \"FAILED\", \"code\": \"<CODE>\", \"message\": \"<human-readable>\" }` shape.\n\n| HTTP | code | Cause |\n|---|---|---|\n| 400 | `BAD_REQUEST` | Malformed JSON |\n| 400 | `VALIDATION_ERROR` | Field-level rule violation |\n| 400 | `INVALID_PREFERRED_TPL` | A `preferredTpls` value is not a courier configured for your shop |\n| 401 | — | Missing / invalid / inactive / expired token |\n| 403 | `FORBIDDEN` | AWB does not belong to this shop |\n| 404 | `NOT_FOUND` | AWB not found |\n| 409 | `DUPLICATE_CLIENT_REFERENCE` | An active (non-cancelled) order already exists with this `clientReferenceId` |\n| 409 | `CANCEL_FAILED` | Order is past the cancel point |\n| 422 | `NOT_SERVICEABLE` | No courier could be assigned for the route (e.g. destination pincode not serviceable) |\n| 429 | — | Rate limit exceeded — back off and retry |\n| 500 | `INTERNAL_ERROR` | Unexpected server-side failure |\n| 500 | `FORWARD_ORDER_CREATE_FAILED` | Order creation, AWB/label generation, or persistence failed (server-side) |\n| 500 | `TRANSACTION_BEGIN_FAILED` / `TRANSACTION_COMMIT_FAILED` | DB transaction failed |",
+            "variables": null,
+            "auth": null,
+            "events": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787972,
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "folder": null,
+            "order": [
+              "2d9e5837-6bea-485c-8753-de960a2be7af",
+              "be7da443-5146-4fb0-9c52-5d26eaa9f989",
+              "1b575d22-23d2-40b2-9a8f-1a0ed67cbe70",
+              "e89611a2-097d-4152-8269-a97bbfce0205",
+              "89c73506-2cac-4df3-ac6d-e35307936d1f",
+              "84542661-c866-4366-9563-2222bd45280e"
+            ],
+            "folders_order": [],
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z"
+          },
+          {
+            "id": "a9a678b0-e05e-499d-8ea4-ee06f316d867",
+            "name": "External",
+            "description": "# ShipPrime Tracking API\n\nShipPrime provides tracking endpoints for external integrators to track shipments.\n\n## Authentication\n\nShipPrime uses a **token-based** authentication system. There is **no login endpoint** — tokens are pre-generated and provided to clients directly by the ShipPrime team.\n\nInclude the token in every request as a Bearer token:\n\n```\nAuthorization: Bearer <your-token>\n```\n\nThe token encodes your `shop_id` and grants access only to orders belonging to your shop.\n\n## Base URL\n\n- **Production:** `https://api.shipprime.live`\n\n## Endpoints\n\n| Method | Path | Description |\n|--------|------|-------------|\n| GET | `/v1/external/courier/track/awb/:awb_code` | Track a single AWB |\n| POST | `/v1/external/courier/track/awbs` | Track multiple AWBs |\n| GET | `/v1/external/orders` | List all orders (paginated) |\n\n## Response Format\n\nAll tracking responses include a `shipprime` object with clean, human-readable fields such as `status`, `client_order_id`, `delivered_at`, `picked_at`, and `rto_at`.\n\n## Rate Limiting\n\nAll API endpoints are rate-limited to **60 requests per second per IP per endpoint**.\n\nRate limit information is included in response headers:\n\n| Header | Description |\n|--------|-------------|\n| `X-RateLimit-Limit` | Maximum requests allowed in the current window |\n| `X-RateLimit-Remaining` | Requests remaining in the current window |\n| `X-RateLimit-Reset` | Time (in seconds) until the rate limit resets |\n\nExceeding the rate limit returns a `429 Too Many Requests` response.\n\n## Error Codes\n\n| Code | Description |\n|------|-------------|\n| 400 | Bad Request — missing or invalid parameters |\n| 401 | Unauthorized — invalid or missing token |\n| 404 | Not Found — AWB not found or does not belong to your shop |\n| 429 | Too Many Requests — rate limit exceeded |\n| 500 | Internal Server Error |\n\n## Order Status Journey\n\nThe `shipprime.status` field in tracking responses indicates the current state of an order. Below is a complete reference of all statuses, their meanings, and how orders move between them.\n\n### Status Reference\n\n| Status | Description |\n|---|---|\n| `CONFIRMED` | Order created and confirmed |\n| `PACKED` | Label generated, AWB assigned, ready for pickup |\n| `SHIPPED` | Picked up by courier |\n| `OUT_FOR_DELIVERY` | Out for delivery to customer |\n| `DELIVERED` | Successfully delivered |\n| `UNDELIVERED` | Delivery attempt failed |\n| `RTO_INITIATED` | Return to origin started |\n| `RTO` | Returned to seller |\n| `CANCELLED` | Order cancelled before shipping |\n| `LOST` | Shipment lost in transit |\n\n### Happy Path Flow\n\n```\nCONFIRMED → PACKED → SHIPPED → OUT_FOR_DELIVERY → DELIVERED\n```\n\n### Full Status Flow Diagram\n\n```\n                    ┌───────────┐\n                    │ CONFIRMED │\n                    └─────┬─────┘\n                          │\n                ┌─────────┴─────────┐\n                ▼                   ▼\n          ┌──────────┐        ┌───────────┐\n          │  PACKED  │        │ CANCELLED │\n          └────┬─────┘        └───────────┘\n               │\n     ┌─────────┴─────────┐\n     ▼                   ▼\n┌──────────┐       ┌───────────┐\n│ SHIPPED  │       │ CANCELLED │\n└────┬─────┘       └───────────┘\n     │\n     ├──────────────────┬──────────────┐\n     ▼                  ▼              ▼\n┌─────────────────┐ ┌───────────┐ ┌────────┐\n│ OUT_FOR_DELIVERY│ │UNDELIVERED│ │  LOST  │\n└───────┬─────────┘ └─────┬─────┘ └────────┘\n        │                 │\n        ▼                 ▼\n   ┌───────────┐   ┌──────────────┐\n   │ DELIVERED │◄──│RTO_INITIATED │\n   └─────┬─────┘   └──────┬───────┘\n         │                │\n         │                ▼\n         │          ┌──────────┐\n         └─────────►│   RTO    │\n                    └──────────┘\n```\n\n### Allowed Transitions\n\n| From | Allowed Next Statuses |\n|---|---|\n| `CONFIRMED` | `PACKED`, `CANCELLED` |\n| `PACKED` | `SHIPPED`, `CANCELLED` |\n| `SHIPPED` | `OUT_FOR_DELIVERY`, `UNDELIVERED`, `DELIVERED`, `RTO_INITIATED`, `LOST` |\n| `OUT_FOR_DELIVERY` | `DELIVERED`, `UNDELIVERED`, `RTO_INITIATED`, `LOST` |\n| `UNDELIVERED` | `OUT_FOR_DELIVERY`, `DELIVERED`, `RTO_INITIATED`, `RTO`, `LOST` |\n| `RTO_INITIATED` | `RTO`, `DELIVERED`, `LOST` |\n| `DELIVERED` | `RTO_INITIATED`, `RETURNED` |\n| `RTO` | *(terminal — no further transitions)* |\n| `CANCELLED` | *(terminal — no further transitions)* |\n| `LOST` | *(terminal — no further transitions)* |",
+            "variables": null,
+            "auth": null,
+            "events": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787974,
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "folder": null,
+            "order": [],
+            "folders_order": [
+              "506082c5-c7b4-408a-b7cd-592380ca63db",
+              "ebcd24fc-133a-448e-bdbb-7380d6225ee5"
+            ],
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z"
+          },
+          {
+            "id": "ebcd24fc-133a-448e-bdbb-7380d6225ee5",
+            "name": "Orders",
+            "description": "Manage and retrieve orders. Each response includes order details with products, shipments, and pagination metadata.\n\n**Authentication:** All requests require a Bearer token in the `Authorization` header.",
+            "variables": null,
+            "auth": null,
+            "events": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787976,
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "folder": "a9a678b0-e05e-499d-8ea4-ee06f316d867",
+            "order": [
+              "58c9553d-e02e-47a9-b97a-8c8a7cf3310c"
+            ],
+            "folders_order": [],
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z"
+          }
+        ],
+        "requests": [
+          {
+            "id": "1b575d22-23d2-40b2-9a8f-1a0ed67cbe70",
+            "name": "3. Cancel — POST /v1/forward/{awb}/cancel",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Cancels a forward AWB. Cannot cancel after pickup / shipment / delivery / RTO / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled order returns 200 with `message: \"forward order already cancelled\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new forward order.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "POST",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward/{{awb}}/cancel",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787983,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "c69f11da-47f6-4258-b57b-2a822eea7a37",
+              "56d79bc6-3fac-41c0-b26c-3e19a0a89735"
+            ],
+            "responses": [
+              {
+                "id": "56d79bc6-3fac-41c0-b26c-3e19a0a89735",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788008,
+                "request": "1b575d22-23d2-40b2-9a8f-1a0ed67cbe70",
+                "name": "Cannot cancel (post-pickup)",
+                "status": "Conflict",
+                "responseCode": {
+                  "code": 409,
+                  "name": "Conflict",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"CANCEL_FAILED\",\n  \"message\": \"forward order cannot be cancelled in its current state (already shipped / delivered / lost / returned)\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"538eb9fb-c6dd-4c01-b27a-cc9917a1cab6\",\"method\":\"POST\",\"description\":\"Cancels a forward AWB. Cannot cancel after pickup / shipment / delivery / RTO / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled order returns 200 with `message: \\\"forward order already cancelled\\\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new forward order.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/{{awb}}/cancel\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "c69f11da-47f6-4258-b57b-2a822eea7a37",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788007,
+                "request": "1b575d22-23d2-40b2-9a8f-1a0ed67cbe70",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"awb\": \"12345678901234\",\n  \"message\": \"forward order cancelled\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"47697756-b27c-43af-857c-d47efaf94715\",\"method\":\"POST\",\"description\":\"Cancels a forward AWB. Cannot cancel after pickup / shipment / delivery / RTO / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled order returns 200 with `message: \\\"forward order already cancelled\\\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new forward order.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/{{awb}}/cancel\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "2d9e5837-6bea-485c-8753-de960a2be7af",
+            "name": "1. Create Forward AWB",
+            "dataMode": "raw",
+            "data": null,
+            "rawModeData": "{\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled forward orders (reusable after cancel)\n  \"clientReferenceId\": \"FWD-RP-0001\",\n  // paymentMethod     | string  | REQUIRED | one of: \"PREPAID\" | \"COD\"\n  \"paymentMethod\": \"PREPAID\",\n  // collectibleAmount | number  | REQUIRED when paymentMethod=\"COD\" (must be > 0); ignored for PREPAID\n  // \"collectibleAmount\": 1798.00,\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\n  \"weightGrams\": 1200,\n  // declaredValue     | number  | REQUIRED | > 0\n  \"declaredValue\": 1798.00,\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\n  // \"preferredTpls\": [\"DELHIVERY\", \"SHADOWFAX\"],\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\n  \"items\": [\n    {\n      \"name\": \"Cotton T-Shirt — Blue (M)\",         // string  | REQUIRED | <= 200 chars\n      \"sku\": \"TS-BLU-M\",                            // string  | REQUIRED | <= 64 chars\n      \"quantity\": 1,                                // integer | REQUIRED | >= 1\n      \"price\": 499.0,                               // number  | REQUIRED | >= 0\n      \"hsnCode\": \"6109\",                            // string  | OPTIONAL | <= 8 chars\n      \"imageUrl\": \"https://cdn.example.com/t.jpg\"   // string  | OPTIONAL | valid URL\n    },\n    {\n      \"name\": \"Denim Jeans — 32\",\n      \"sku\": \"DJ-32\",\n      \"quantity\": 1,\n      \"price\": 1299.0,\n      \"hsnCode\": \"6203\"\n    }\n  ],\n  // pickupAddress     | object  | REQUIRED | seller warehouse (courier picks up here)\n  \"pickupAddress\": {\n    \"name\": \"Acme WH\",               // string | REQUIRED | <= 200 chars\n    \"phone\": \"9000000001\",           // string | REQUIRED | exactly 10 digits\n    \"address1\": \"Plot 45, Phase II\", // string | REQUIRED | <= 250 chars\n    \"address2\": \"Udyog Vihar\",       // string | OPTIONAL | <= 250 chars\n    \"city\": \"Gurgaon\",               // string | REQUIRED | <= 100 chars\n    \"state\": \"Haryana\",              // string | REQUIRED | <= 100 chars\n    \"pincode\": \"122002\",             // string | REQUIRED | exactly 6 digits\n    \"country\": \"India\"               // string | REQUIRED | must be \"India\"\n  },\n  // deliveryAddress   | object  | REQUIRED | buyer (delivered here) — same field rules as pickupAddress\n  \"deliveryAddress\": {\n    \"name\": \"Riya Sharma\",\n    \"phone\": \"9000000002\",\n    \"address1\": \"Flat 12B, Green Heights\",\n    \"address2\": \"Sector 18\",\n    \"city\": \"Noida\",\n    \"state\": \"Uttar Pradesh\",\n    \"pincode\": \"201301\",\n    \"country\": \"India\"\n  }\n}",
+            "descriptionFormat": null,
+            "description": "Create a forward (outbound) shipment. `pickupAddress` = seller warehouse (courier picks up here); `deliveryAddress` = buyer (shipment is delivered here). On success returns `awb`, `courier`, `orderId`, `labelUrl` (ready-to-print PDF).\n\n**Parameter requirements:**\n- `clientReferenceId` — string, required, ≤ 64 chars. Best-effort unique among your non-cancelled forward orders; reusable after the prior order is cancelled.\n- `paymentMethod` — string, required, one of `PREPAID` or `COD`.\n- `collectibleAmount` — number, required & must be `> 0` when `paymentMethod = COD`; ignored for `PREPAID`.\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\n- `declaredValue` — number, required, must be `> 0`.\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\n- `items` — array, required, 1–50 entries:\n  - `name` — string, required, ≤ 200 chars\n  - `sku` — string, required, ≤ 64 chars\n  - `quantity` — integer, required, must be `>= 1`\n  - `price` — number, required, must be `>= 0`\n  - `hsnCode` — string, optional, ≤ 8 chars\n  - `imageUrl` — string, optional, URL\n- `pickupAddress` — object, required (seller warehouse).\n- `deliveryAddress` — object, required (buyer).\n\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\n- `name` — string, required, ≤ 200 chars\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\n- `address1` — string, required, ≤ 250 chars\n- `address2` — string, optional, ≤ 250 chars\n- `city` — string, required, ≤ 100 chars\n- `state` — string, required, ≤ 100 chars\n- `pincode` — string, required, exactly 6 digits\n- `country` — string, required, must be `\"India\"`\n\n> **Note:** this body is annotated with `//` validation comments for reference and is **not valid JSON to send as-is** — strip the `//` comments before sending.",
+            "variables": null,
+            "events": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res && res.awb) pm.collectionVariables.set('awb', res.awb);",
+                    "pm.test('status SUCCESS', () => pm.expect(res.status).to.eql('SUCCESS'));",
+                    "pm.test('has awb', () => pm.expect(res.awb).to.be.a('string').and.not.empty);",
+                    "pm.test('has labelUrl', () => pm.expect(res.labelUrl).to.be.a('string').and.not.empty);"
+                  ],
+                  "id": "8b5c51e4-08b2-428c-b645-5af519c76c7f"
+                }
+              }
+            ],
+            "auth": null,
+            "headers": "Content-Type: application/json\n",
+            "method": "POST",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward",
+            "preRequestScript": null,
+            "tests": "const res = pm.response.json();\nif (res && res.awb) pm.collectionVariables.set('awb', res.awb);\npm.test('status SUCCESS', () => pm.expect(res.status).to.eql('SUCCESS'));\npm.test('has awb', () => pm.expect(res.awb).to.be.a('string').and.not.empty);\npm.test('has labelUrl', () => pm.expect(res.labelUrl).to.be.a('string').and.not.empty);",
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787981,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "123a9dc9-7582-41dc-8cba-540983d218e2",
+              "b7d66c7d-f0ec-4808-bb7f-a2e351b99525",
+              "5fcaaa4a-ac97-440b-a78d-a2507c4cfd5c",
+              "3c10c889-4e03-4b67-b005-3fa53adcdf71"
+            ],
+            "dataOptions": {
+              "raw": null
+            },
+            "responses": [
+              {
+                "id": "123a9dc9-7582-41dc-8cba-540983d218e2",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788002,
+                "request": "2d9e5837-6bea-485c-8753-de960a2be7af",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"awb\": \"12345678901234\",\n  \"courier\": \"DELHIVERY\",\n  \"orderId\": 10000001,\n  \"labelUrl\": \"https://cdn.shipprime.live/labels/shipping-label-10000001-12345678901234.pdf\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"83e69433-66eb-4eda-baba-1a80af844a70\",\"method\":\"POST\",\"description\":\"Create a forward (outbound) shipment. `pickupAddress` = seller warehouse (courier picks up here); `deliveryAddress` = buyer (shipment is delivered here). On success returns `awb`, `courier`, `orderId`, `labelUrl` (ready-to-print PDF).\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Best-effort unique among your non-cancelled forward orders; reusable after the prior order is cancelled.\\n- `paymentMethod` — string, required, one of `PREPAID` or `COD`.\\n- `collectibleAmount` — number, required & must be `> 0` when `paymentMethod = COD`; ignored for `PREPAID`.\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n- `pickupAddress` — object, required (seller warehouse).\\n- `deliveryAddress` — object, required (buyer).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/forward\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled forward orders (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"FWD-RP-0001\\\",\\n  // paymentMethod     | string  | REQUIRED | one of: \\\"PREPAID\\\" | \\\"COD\\\"\\n  \\\"paymentMethod\\\": \\\"PREPAID\\\",\\n  // collectibleAmount | number  | REQUIRED when paymentMethod=\\\"COD\\\" (must be > 0); ignored for PREPAID\\n  // \\\"collectibleAmount\\\": 1798.00,\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\"   // string  | OPTIONAL | valid URL\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | seller warehouse (courier picks up here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",               // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000001\\\",           // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Udyog Vihar\\\",       // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Gurgaon\\\",               // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Haryana\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"122002\\\",             // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"               // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | buyer (delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",\\n    \\\"phone\\\": \\\"9000000002\\\",\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\",\\n    \\\"address2\\\": \\\"Sector 18\\\",\\n    \\\"city\\\": \\\"Noida\\\",\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",\\n    \\\"pincode\\\": \\\"201301\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "3c10c889-4e03-4b67-b005-3fa53adcdf71",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788005,
+                "request": "2d9e5837-6bea-485c-8753-de960a2be7af",
+                "name": "Not serviceable",
+                "status": "Unprocessable Entity",
+                "responseCode": {
+                  "code": 422,
+                  "name": "Unprocessable Entity",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"NOT_SERVICEABLE\",\n  \"message\": \"no serviceable courier could be assigned for the delivery pincode\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"7cdfcb9b-e65d-4247-b7b5-94d6ee9f18c9\",\"method\":\"POST\",\"description\":\"Create a forward (outbound) shipment. `pickupAddress` = seller warehouse (courier picks up here); `deliveryAddress` = buyer (shipment is delivered here). On success returns `awb`, `courier`, `orderId`, `labelUrl` (ready-to-print PDF).\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Best-effort unique among your non-cancelled forward orders; reusable after the prior order is cancelled.\\n- `paymentMethod` — string, required, one of `PREPAID` or `COD`.\\n- `collectibleAmount` — number, required & must be `> 0` when `paymentMethod = COD`; ignored for `PREPAID`.\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n- `pickupAddress` — object, required (seller warehouse).\\n- `deliveryAddress` — object, required (buyer).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/forward\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled forward orders (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"FWD-RP-0001\\\",\\n  // paymentMethod     | string  | REQUIRED | one of: \\\"PREPAID\\\" | \\\"COD\\\"\\n  \\\"paymentMethod\\\": \\\"PREPAID\\\",\\n  // collectibleAmount | number  | REQUIRED when paymentMethod=\\\"COD\\\" (must be > 0); ignored for PREPAID\\n  // \\\"collectibleAmount\\\": 1798.00,\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\"   // string  | OPTIONAL | valid URL\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | seller warehouse (courier picks up here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",               // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000001\\\",           // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Udyog Vihar\\\",       // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Gurgaon\\\",               // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Haryana\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"122002\\\",             // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"               // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | buyer (delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",\\n    \\\"phone\\\": \\\"9000000002\\\",\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\",\\n    \\\"address2\\\": \\\"Sector 18\\\",\\n    \\\"city\\\": \\\"Noida\\\",\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",\\n    \\\"pincode\\\": \\\"201301\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "5fcaaa4a-ac97-440b-a78d-a2507c4cfd5c",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788004,
+                "request": "2d9e5837-6bea-485c-8753-de960a2be7af",
+                "name": "Duplicate clientReferenceId",
+                "status": "Conflict",
+                "responseCode": {
+                  "code": 409,
+                  "name": "Conflict",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"DUPLICATE_CLIENT_REFERENCE\",\n  \"message\": \"an active forward order already exists for this clientReferenceId; cancel it before reusing\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"7d7dbf2c-30e0-4e8b-ad16-a6574078dece\",\"method\":\"POST\",\"description\":\"Create a forward (outbound) shipment. `pickupAddress` = seller warehouse (courier picks up here); `deliveryAddress` = buyer (shipment is delivered here). On success returns `awb`, `courier`, `orderId`, `labelUrl` (ready-to-print PDF).\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Best-effort unique among your non-cancelled forward orders; reusable after the prior order is cancelled.\\n- `paymentMethod` — string, required, one of `PREPAID` or `COD`.\\n- `collectibleAmount` — number, required & must be `> 0` when `paymentMethod = COD`; ignored for `PREPAID`.\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n- `pickupAddress` — object, required (seller warehouse).\\n- `deliveryAddress` — object, required (buyer).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/forward\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled forward orders (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"FWD-RP-0001\\\",\\n  // paymentMethod     | string  | REQUIRED | one of: \\\"PREPAID\\\" | \\\"COD\\\"\\n  \\\"paymentMethod\\\": \\\"PREPAID\\\",\\n  // collectibleAmount | number  | REQUIRED when paymentMethod=\\\"COD\\\" (must be > 0); ignored for PREPAID\\n  // \\\"collectibleAmount\\\": 1798.00,\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\"   // string  | OPTIONAL | valid URL\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | seller warehouse (courier picks up here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",               // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000001\\\",           // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Udyog Vihar\\\",       // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Gurgaon\\\",               // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Haryana\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"122002\\\",             // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"               // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | buyer (delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",\\n    \\\"phone\\\": \\\"9000000002\\\",\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\",\\n    \\\"address2\\\": \\\"Sector 18\\\",\\n    \\\"city\\\": \\\"Noida\\\",\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",\\n    \\\"pincode\\\": \\\"201301\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "b7d66c7d-f0ec-4808-bb7f-a2e351b99525",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788003,
+                "request": "2d9e5837-6bea-485c-8753-de960a2be7af",
+                "name": "Validation error",
+                "status": "Bad Request",
+                "responseCode": {
+                  "code": 400,
+                  "name": "Bad Request",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"deliveryAddress.phone must be exactly 10 digits\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"35282cd2-90c6-49f0-881f-41d39c464a2e\",\"method\":\"POST\",\"description\":\"Create a forward (outbound) shipment. `pickupAddress` = seller warehouse (courier picks up here); `deliveryAddress` = buyer (shipment is delivered here). On success returns `awb`, `courier`, `orderId`, `labelUrl` (ready-to-print PDF).\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Best-effort unique among your non-cancelled forward orders; reusable after the prior order is cancelled.\\n- `paymentMethod` — string, required, one of `PREPAID` or `COD`.\\n- `collectibleAmount` — number, required & must be `> 0` when `paymentMethod = COD`; ignored for `PREPAID`.\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n- `pickupAddress` — object, required (seller warehouse).\\n- `deliveryAddress` — object, required (buyer).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/forward\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled forward orders (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"FWD-RP-0001\\\",\\n  // paymentMethod     | string  | REQUIRED | one of: \\\"PREPAID\\\" | \\\"COD\\\"\\n  \\\"paymentMethod\\\": \\\"PREPAID\\\",\\n  // collectibleAmount | number  | REQUIRED when paymentMethod=\\\"COD\\\" (must be > 0); ignored for PREPAID\\n  // \\\"collectibleAmount\\\": 1798.00,\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\"   // string  | OPTIONAL | valid URL\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | seller warehouse (courier picks up here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",               // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000001\\\",           // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Udyog Vihar\\\",       // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Gurgaon\\\",               // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Haryana\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"122002\\\",             // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"               // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | buyer (delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",\\n    \\\"phone\\\": \\\"9000000002\\\",\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\",\\n    \\\"address2\\\": \\\"Sector 18\\\",\\n    \\\"city\\\": \\\"Noida\\\",\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",\\n    \\\"pincode\\\": \\\"201301\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "58c9553d-e02e-47a9-b97a-8c8a7cf3310c",
+            "name": "Get all Orders",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Retrieve a paginated list of all orders for your shop. Supports sorting, filtering, search, and date range.\n\nThe product and shipment details are displayed as sub-arrays within each order detail.\n\n#### Parameters\n\n| Param | Required | Type | Description | Example |\n| --- | --- | --- | --- | --- |\n| `page` | No | integer | Page number | 1 |\n| `per_page` | No | integer | Entries per page (max 100) | 15 |\n| `sort` | No | string | ASC or DESC | DESC |\n| `sort_by` | No | string | Field to sort by: id, created_at, updated_at | id |\n| `filter_by` | No | string | Field to filter: status, payment_method, channel_order_id, awb_number | status |\n| `filter` | No | string | Value for the filter field | SHIPPED |\n| `search` | No | string | Search by AWB or order ID | 224477 |\n| `from` | No | string | Start date (YYYY-MM-DD) | 2025-01-01 |\n| `to` | No | string | End date (YYYY-MM-DD) | 2025-01-31 |",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "Content-Type: application/json\nAuthorization: Bearer {{token}}\n",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/external/orders?page=1&per_page=15&sort=DESC&sort_by=id",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [
+              {
+                "key": "page",
+                "value": "1",
+                "description": "Page number (default: 1)"
+              },
+              {
+                "key": "per_page",
+                "value": "15",
+                "description": "Entries per page, max 100 (default: 15)"
+              },
+              {
+                "key": "sort",
+                "value": "DESC",
+                "description": "Sort direction: ASC or DESC (default: DESC)"
+              },
+              {
+                "key": "sort_by",
+                "value": "id",
+                "description": "Field to sort by: id, created_at, updated_at (default: id)"
+              },
+              {
+                "key": "filter",
+                "value": "",
+                "description": "Value to filter by",
+                "enabled": false
+              },
+              {
+                "key": "filter_by",
+                "value": "",
+                "description": "Field to filter by: status, payment_method, channel_order_id, awb_number",
+                "enabled": false
+              },
+              {
+                "key": "search",
+                "value": "",
+                "description": "Search by AWB number or order ID",
+                "enabled": false
+              },
+              {
+                "key": "from",
+                "value": "",
+                "description": "Start date (YYYY-MM-DD)",
+                "enabled": false
+              },
+              {
+                "key": "to",
+                "value": "",
+                "description": "End date (YYYY-MM-DD)",
+                "enabled": false
+              }
+            ],
+            "headerData": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787992,
+            "folder": "ebcd24fc-133a-448e-bdbb-7380d6225ee5",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "996ccd6c-7a4c-4fc8-a4b4-c983d911dce3",
+              "980b85c6-8278-4c31-a79e-7a0702d7c4db"
+            ],
+            "responses": [
+              {
+                "id": "980b85c6-8278-4c31-a79e-7a0702d7c4db",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788029,
+                "request": "58c9553d-e02e-47a9-b97a-8c8a7cf3310c",
+                "name": "Successful Response (No Parameters)",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"data\": [\n        {\n            \"id\": 50001,\n            \"channel_id\": 0,\n            \"channel_name\": \"SHOPIFY\",\n            \"base_channel_code\": \"SF\",\n            \"channel_order_id\": \"5001234567\",\n            \"customer_name\": \"Rahul Sharma\",\n            \"customer_email\": \"\",\n            \"customer_phone\": \"9000000002\",\n            \"pickup_location\": \"Main Warehouse\",\n            \"payment_status\": \"\",\n            \"total\": \"1250.00\",\n            \"tax\": \"\",\n            \"sla\": \"\",\n            \"shipping_method\": \"\",\n            \"expedited\": 0,\n            \"status\": \"SHIPPED\",\n            \"status_code\": 6,\n            \"payment_method\": \"prepaid\",\n            \"is_international\": 0,\n            \"purpose_of_shipment\": 0,\n            \"channel_created_at\": \"15 Mar 2026, 02:30 PM\",\n            \"created_at\": \"15 Mar 2026, 02:30 PM\",\n            \"products\": [\n                {\n                    \"id\": 70001,\n                    \"channel_order_product_id\": \"70001\",\n                    \"name\": \"Cotton T-Shirt - Blue\",\n                    \"channel_sku\": \"TSH-BLU-M\",\n                    \"quantity\": 2,\n                    \"product_id\": 80001,\n                    \"available\": 0,\n                    \"status\": \"SHIPPED\",\n                    \"hsn\": \"6109\"\n                }\n            ],\n            \"shipments\": [\n                {\n                    \"id\": 50001,\n                    \"isd_code\": \"\",\n                    \"courier\": \"Delhivery\",\n                    \"weight\": 0.5,\n                    \"dimensions\": \"\",\n                    \"pickup_scheduled_date\": null,\n                    \"pickup_token_number\": null,\n                    \"awb\": \"DLV123456789\",\n                    \"return_awb\": \"\",\n                    \"volumetric_weight\": 0,\n                    \"pod\": null,\n                    \"etd\": null,\n                    \"rto_delivered_date\": null,\n                    \"delivered_date\": null,\n                    \"etd_escalation_btn\": false\n                }\n            ],\n            \"activities\": [],\n            \"allow_return\": 0,\n            \"is_incomplete\": 0,\n            \"errors\": [],\n            \"show_escalation_btn\": 0,\n            \"escalation_status\": \"\",\n            \"escalation_history\": []\n        }\n    ],\n    \"meta\": {\n        \"pagination\": {\n            \"total\": 128,\n            \"count\": 1,\n            \"per_page\": 15,\n            \"current_page\": 1,\n            \"total_pages\": 9,\n            \"links\": {\n                \"next\": \"https://api.shipprime.live/v1/external/orders?page=2\"\n            }\n        }\n    }\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"f18f7d18-80f3-4b77-b0cc-97b36c117b3a\",\"method\":\"GET\",\"headers\":\"Content-Type: application/json\\nAuthorization: Bearer {{token}}\",\"url\":\"{{base_url}}/v1/external/orders\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"name\":\"Content-Type\",\"value\":\"application/json\",\"type\":\"text\"},{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "996ccd6c-7a4c-4fc8-a4b4-c983d911dce3",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788028,
+                "request": "58c9553d-e02e-47a9-b97a-8c8a7cf3310c",
+                "name": "Successful Response",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"data\": [\n        {\n            \"id\": 50001,\n            \"channel_id\": 0,\n            \"channel_name\": \"SHOPIFY\",\n            \"base_channel_code\": \"SF\",\n            \"channel_order_id\": \"5001234567\",\n            \"customer_name\": \"Rahul Sharma\",\n            \"customer_email\": \"\",\n            \"customer_phone\": \"9000000002\",\n            \"pickup_location\": \"Main Warehouse\",\n            \"payment_status\": \"\",\n            \"total\": \"1250.00\",\n            \"tax\": \"\",\n            \"sla\": \"\",\n            \"shipping_method\": \"\",\n            \"expedited\": 0,\n            \"status\": \"SHIPPED\",\n            \"status_code\": 6,\n            \"payment_method\": \"prepaid\",\n            \"is_international\": 0,\n            \"purpose_of_shipment\": 0,\n            \"channel_created_at\": \"15 Mar 2026, 02:30 PM\",\n            \"created_at\": \"15 Mar 2026, 02:30 PM\",\n            \"products\": [\n                {\n                    \"id\": 70001,\n                    \"channel_order_product_id\": \"70001\",\n                    \"name\": \"Cotton T-Shirt - Blue\",\n                    \"channel_sku\": \"TSH-BLU-M\",\n                    \"quantity\": 2,\n                    \"product_id\": 80001,\n                    \"available\": 0,\n                    \"status\": \"SHIPPED\",\n                    \"hsn\": \"6109\"\n                }\n            ],\n            \"shipments\": [\n                {\n                    \"id\": 50001,\n                    \"isd_code\": \"\",\n                    \"courier\": \"Delhivery\",\n                    \"weight\": 0.5,\n                    \"dimensions\": \"\",\n                    \"pickup_scheduled_date\": null,\n                    \"pickup_token_number\": null,\n                    \"awb\": \"DLV123456789\",\n                    \"return_awb\": \"\",\n                    \"volumetric_weight\": 0,\n                    \"pod\": null,\n                    \"etd\": null,\n                    \"rto_delivered_date\": null,\n                    \"delivered_date\": null,\n                    \"etd_escalation_btn\": false\n                }\n            ],\n            \"activities\": [],\n            \"allow_return\": 0,\n            \"is_incomplete\": 0,\n            \"errors\": [],\n            \"show_escalation_btn\": 0,\n            \"escalation_status\": \"\",\n            \"escalation_history\": []\n        },\n        {\n            \"id\": 50002,\n            \"channel_id\": 0,\n            \"channel_name\": \"CUSTOM\",\n            \"base_channel_code\": \"CS\",\n            \"channel_order_id\": \"ORD-2026-002\",\n            \"customer_name\": \"Priya Patel\",\n            \"customer_email\": \"\",\n            \"customer_phone\": \"9000000003\",\n            \"pickup_location\": \"Delhi Hub\",\n            \"payment_status\": \"\",\n            \"total\": \"899.00\",\n            \"tax\": \"\",\n            \"sla\": \"\",\n            \"shipping_method\": \"\",\n            \"expedited\": 0,\n            \"status\": \"NEW\",\n            \"status_code\": 1,\n            \"payment_method\": \"cod\",\n            \"is_international\": 0,\n            \"purpose_of_shipment\": 0,\n            \"channel_created_at\": \"14 Mar 2026, 10:15 AM\",\n            \"created_at\": \"14 Mar 2026, 10:15 AM\",\n            \"products\": [\n                {\n                    \"id\": 70002,\n                    \"channel_order_product_id\": \"70002\",\n                    \"name\": \"Wireless Earbuds\",\n                    \"channel_sku\": \"EAR-WL-BLK\",\n                    \"quantity\": 1,\n                    \"product_id\": 80002,\n                    \"available\": 0,\n                    \"status\": \"NEW\",\n                    \"hsn\": \"8518\"\n                }\n            ],\n            \"shipments\": [\n                {\n                    \"id\": 50002,\n                    \"isd_code\": \"\",\n                    \"courier\": \"\",\n                    \"weight\": 0.2,\n                    \"dimensions\": \"\",\n                    \"pickup_scheduled_date\": null,\n                    \"pickup_token_number\": null,\n                    \"awb\": \"\",\n                    \"return_awb\": \"\",\n                    \"volumetric_weight\": 0,\n                    \"pod\": null,\n                    \"etd\": null,\n                    \"rto_delivered_date\": null,\n                    \"delivered_date\": null,\n                    \"etd_escalation_btn\": false\n                }\n            ],\n            \"activities\": [],\n            \"allow_return\": 0,\n            \"is_incomplete\": 0,\n            \"errors\": [],\n            \"show_escalation_btn\": 0,\n            \"escalation_status\": \"\",\n            \"escalation_history\": []\n        }\n    ],\n    \"meta\": {\n        \"pagination\": {\n            \"total\": 128,\n            \"count\": 2,\n            \"per_page\": 15,\n            \"current_page\": 1,\n            \"total_pages\": 9,\n            \"links\": {\n                \"next\": \"https://api.shipprime.live/v1/external/orders?page=2\"\n            }\n        }\n    }\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"b93b7a8f-37df-478d-94f0-9b6a88b87231\",\"method\":\"GET\",\"headers\":\"Content-Type: application/json\\nAuthorization: Bearer {{token}}\",\"url\":\"{{base_url}}/v1/external/orders?page=1&per_page=15&sort=DESC&sort_by=id\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"page\",\"value\":\"1\"},{\"key\":\"per_page\",\"value\":\"15\"},{\"key\":\"sort\",\"value\":\"DESC\"},{\"key\":\"sort_by\",\"value\":\"id\"}],\"headerData\":[{\"key\":\"Content-Type\",\"name\":\"Content-Type\",\"value\":\"application/json\",\"type\":\"text\"},{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "70410da9-331c-4454-9de2-5497f8e094a9",
+            "name": "Track Multiple AWBs",
+            "dataMode": "raw",
+            "data": null,
+            "rawModeData": "{\n    \"awbs\": [\n        \"AWB123456\",\n        \"AWB789012\"\n    ]\n}",
+            "descriptionFormat": null,
+            "description": "Track multiple shipments by their AWB codes in a single request.\n\n**Request Body:**\n```json\n{\n    \"awbs\": [\"AWB123456\", \"AWB789012\"]\n}\n```\n\n- `awbs` (required) — Array of AWB code strings (maximum **100 AWBs** per request)\n\n**Response:** Returns a JSON object keyed by AWB code. Each value contains the same tracking data structure as the single-AWB endpoint, including the `shipprime` object. AWBs that are not found or don't belong to your shop are silently omitted from the response.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "Content-Type: application/json\nAuthorization: Bearer {{token}}\n",
+            "method": "POST",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/external/courier/track/awbs",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787991,
+            "folder": "506082c5-c7b4-408a-b7cd-592380ca63db",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "f29959ac-5bcd-498a-be4c-cda50f6ce32e",
+              "81860080-51d9-4e87-8afb-364ffb0a12b4"
+            ],
+            "dataOptions": {
+              "raw": null
+            },
+            "responses": [
+              {
+                "id": "81860080-51d9-4e87-8afb-364ffb0a12b4",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788027,
+                "request": "70410da9-331c-4454-9de2-5497f8e094a9",
+                "name": "Missing AWBs Array",
+                "status": "Bad Request",
+                "responseCode": {
+                  "code": 400,
+                  "name": "Bad Request",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"message\": \"awbs array is required\",\n    \"status_code\": 400\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"8aaf12b4-14ae-4658-9eb6-537b1c472ce6\",\"method\":\"POST\",\"headers\":\"Content-Type: application/json\\nAuthorization: Bearer {{token}}\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/external/courier/track/awbs\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\",\"type\":\"text\"},{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"data\":\"{}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "f29959ac-5bcd-498a-be4c-cda50f6ce32e",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788026,
+                "request": "70410da9-331c-4454-9de2-5497f8e094a9",
+                "name": "Successful Response",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"AWB123456\": {\n        \"track_status\": 1,\n        \"shipment_status\": 7,\n        \"shipment_track\": [\n            {\n                \"id\": 1001,\n                \"awb_code\": \"AWB123456\",\n                \"courier_company_id\": 0,\n                \"shipment_id\": 1001,\n                \"order_id\": 1001,\n                \"pickup_date\": null,\n                \"delivered_date\": null,\n                \"weight\": \"0.50\",\n                \"packages\": 1,\n                \"current_status\": \"delivered\",\n                \"delivered_to\": \"\",\n                \"destination\": \"Mumbai\",\n                \"consignee_name\": \"John Doe\",\n                \"origin\": \"Delhi\",\n                \"courier_name\": \"Delhivery\",\n                \"pod\": \"Not Available\",\n                \"pod_status\": \"N/A\"\n            }\n        ],\n        \"shipment_track_activities\": [\n            {\n                \"date\": \"2026-02-26 09:00:00\",\n                \"status\": \"delivered\",\n                \"activity\": \"delivered\",\n                \"location\": \"Mumbai\",\n                \"sr-status\": \"NA\",\n                \"sr-status-label\": \"NA\"\n            }\n        ],\n        \"track_url\": \"https://www.delhivery.com/track/package/AWB123456\",\n        \"etd\": null,\n        \"shipprime\": {\n            \"order_id\": 1001,\n            \"client_order_id\": \"EXT-12345\",\n            \"status\": \"DELIVERED\",\n            \"delivered_at\": \"2026-02-26T09:00:00Z\",\n            \"picked_at\": \"2026-02-25T14:30:00Z\",\n            \"rto_at\": null\n        }\n    },\n    \"AWB789012\": {\n        \"track_status\": 1,\n        \"shipment_status\": 6,\n        \"shipment_track\": [\n            {\n                \"id\": 2002,\n                \"awb_code\": \"AWB789012\",\n                \"courier_company_id\": 0,\n                \"shipment_id\": 2002,\n                \"order_id\": 2002,\n                \"pickup_date\": null,\n                \"delivered_date\": null,\n                \"weight\": \"1.00\",\n                \"packages\": 1,\n                \"current_status\": \"shipped\",\n                \"delivered_to\": \"\",\n                \"destination\": \"Pune\",\n                \"consignee_name\": \"Jane Smith\",\n                \"origin\": \"Bangalore\",\n                \"courier_name\": \"Xpressbees\",\n                \"pod\": \"Not Available\",\n                \"pod_status\": \"N/A\"\n            }\n        ],\n        \"shipment_track_activities\": [\n            {\n                \"date\": \"2026-02-25 16:00:00\",\n                \"status\": \"shipped\",\n                \"activity\": \"shipped\",\n                \"location\": \"Pune\",\n                \"sr-status\": \"NA\",\n                \"sr-status-label\": \"NA\"\n            }\n        ],\n        \"track_url\": \"https://www.xpressbees.com/track/AWB789012\",\n        \"etd\": null,\n        \"shipprime\": {\n            \"order_id\": 2002,\n            \"client_order_id\": null,\n            \"status\": \"SHIPPED\",\n            \"delivered_at\": null,\n            \"picked_at\": \"2026-02-25T16:00:00Z\",\n            \"rto_at\": null\n        }\n    }\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"28397967-ade1-47c5-945e-9c7798dd9709\",\"method\":\"POST\",\"headers\":\"Content-Type: application/json\\nAuthorization: Bearer {{token}}\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/external/courier/track/awbs\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\",\"type\":\"text\"},{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"data\":\"{\\n    \\\"awbs\\\": [\\n        \\\"AWB123456\\\",\\n        \\\"AWB789012\\\"\\n    ]\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "71a8c5c2-a194-46d5-b62a-74dd04ed4837",
+            "name": "2. Track — GET /v1/returns/track",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Polls current status for one or more AWBs (comma-separated, max 50). AWBs not belonging to your shop are silently omitted from `results`. `statusDate` format: `02-Jan-2006 15:04:05` (IST).",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/returns/track?awbs={{awb}}",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [
+              {
+                "key": "awbs",
+                "value": "{{awb}}",
+                "description": "Comma-separated AWBs, max 50"
+              }
+            ],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787988,
+            "folder": "101336b7-b535-470c-98ec-9c2a633542e3",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "232d8983-c913-4e6b-b281-c61ebe7825b3"
+            ],
+            "responses": [
+              {
+                "id": "232d8983-c913-4e6b-b281-c61ebe7825b3",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788021,
+                "request": "71a8c5c2-a194-46d5-b62a-74dd04ed4837",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"results\": [\n    {\n      \"awb\": \"RTN9000000002\",\n      \"currentStatus\": \"PICKED_UP\",\n      \"statusDate\": \"06-Jun-2026 09:15:02\",\n      \"history\": [\n        { \"status\": \"PICKED_UP\", \"statusDate\": \"06-Jun-2026 09:15:02\" },\n        { \"status\": \"OUT_FOR_PICKUP\", \"statusDate\": \"05-Jun-2026 11:02:44\" },\n        { \"status\": \"CONFIRMED\", \"statusDate\": \"04-Jun-2026 17:31:09\" }\n      ]\n    }\n  ]\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"459dae05-bb62-40fd-96e4-33c313fead0d\",\"method\":\"GET\",\"description\":\"Polls current status for one or more AWBs (comma-separated, max 50). AWBs not belonging to your shop are silently omitted from `results`. `statusDate` format: `02-Jan-2006 15:04:05` (IST).\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/returns/track?awbs={{awb}}\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"awbs\",\"value\":\"{{awb}}\",\"description\":\"Comma-separated AWBs, max 50\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "84542661-c866-4366-9563-2222bd45280e",
+            "name": "6. Wallet Balance — GET /v1/forward/wallet",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Returns the wallet balance for the shop the API token belongs to. Takes no parameters.\n\n`balance` is the total wallet balance. `nonWithdrawableBalance` is the part funded by wallet recharges that has not yet been consumed by platform debits — it pays for shipping but cannot be withdrawn as cash. `withdrawableBalance` is `balance - nonWithdrawableBalance`, floored at 0.\n\n`walletBanned` is `true` when the wallet has been banned by ShipPrime, which blocks withdrawals.\n\nAll amounts are in INR.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward/wallet",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787986,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "59955b50-22ba-49e2-8c1d-ab8ffe3813b1",
+              "6ebdfb97-ec6c-4ae3-8892-1a3ccd2e5195"
+            ],
+            "responses": [
+              {
+                "id": "59955b50-22ba-49e2-8c1d-ab8ffe3813b1",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788015,
+                "request": "84542661-c866-4366-9563-2222bd45280e",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"balance\": 4210.5,\n  \"withdrawableBalance\": 1210.5,\n  \"nonWithdrawableBalance\": 3000,\n  \"walletBanned\": false,\n  \"currency\": \"INR\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"1da19632-56c8-430b-a411-643b44e84939\",\"method\":\"GET\",\"description\":\"Returns the wallet balance for the shop the API token belongs to. Takes no parameters.\\n\\n`balance` is the total wallet balance. `nonWithdrawableBalance` is the part funded by wallet recharges that has not yet been consumed by platform debits — it pays for shipping but cannot be withdrawn as cash. `withdrawableBalance` is `balance - nonWithdrawableBalance`, floored at 0.\\n\\n`walletBanned` is `true` when the wallet has been banned by ShipPrime, which blocks withdrawals.\\n\\nAll amounts are in INR.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/wallet\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "6ebdfb97-ec6c-4ae3-8892-1a3ccd2e5195",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788016,
+                "request": "84542661-c866-4366-9563-2222bd45280e",
+                "name": "Wallet not found",
+                "status": "Not Found",
+                "responseCode": {
+                  "code": 404,
+                  "name": "Not Found",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"WALLET_NOT_FOUND\",\n  \"message\": \"no wallet found for this shop\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"31a0fdcd-7fcf-4ec7-aa1e-0e7785293a79\",\"method\":\"GET\",\"description\":\"Returns the wallet balance for the shop the API token belongs to. Takes no parameters.\\n\\n`balance` is the total wallet balance. `nonWithdrawableBalance` is the part funded by wallet recharges that has not yet been consumed by platform debits — it pays for shipping but cannot be withdrawn as cash. `withdrawableBalance` is `balance - nonWithdrawableBalance`, floored at 0.\\n\\n`walletBanned` is `true` when the wallet has been banned by ShipPrime, which blocks withdrawals.\\n\\nAll amounts are in INR.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/wallet\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "89c73506-2cac-4df3-ac6d-e35307936d1f",
+            "name": "5. Shipping Rates — GET /v1/forward/rates",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Quotes what a shipment will cost before you create it, for every courier your shop is configured for, cheapest first.\n\n`forwardCharge` is the shipping charge for the route zone and weight slab, and is the amount debited from your wallet once the shipment is picked up. `codCharge` is the fee deducted from your COD remittance when the shipment is delivered, `max(flat fee, percentage of collectibleAmount)`; it is `0` for PREPAID. `totalCharge` is the sum of the two.\n\n`rtoCharge` is informational and **not** included in `totalCharge`. It is what a return-to-origin would cost on top if the shipment comes back undelivered.\n\nAll amounts are in INR and GST-inclusive.\n\nThe quote applies to the courier that actually carries the shipment. `POST /v1/forward` picks by your priority order, so to lock in a specific quote, pass that one courier in `preferredTpls` on create.\n\nQuoted on the `weightGrams` you declare. If the courier reports a different weight after pickup, the charge is re-priced at the new slab and the difference is adjusted on your wallet.\n\nA successful response does not confirm serviceability; that is resolved when you call `POST /v1/forward`.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward/rates?pickupPincode=122002&deliveryPincode=201301&weightGrams=500&paymentMethod=COD&collectibleAmount=1299",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [
+              {
+                "key": "pickupPincode",
+                "value": "122002",
+                "description": "Seller warehouse pincode, exactly 6 digits"
+              },
+              {
+                "key": "deliveryPincode",
+                "value": "201301",
+                "description": "Buyer pincode, exactly 6 digits"
+              },
+              {
+                "key": "weightGrams",
+                "value": "500",
+                "description": "Shipment weight in grams, > 0"
+              },
+              {
+                "key": "paymentMethod",
+                "value": "COD",
+                "description": "PREPAID or COD. Optional, defaults to PREPAID"
+              },
+              {
+                "key": "collectibleAmount",
+                "value": "1299",
+                "description": "Amount the courier collects from the buyer. Required and > 0 when paymentMethod=COD, ignored otherwise"
+              }
+            ],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787985,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "494f1192-a6a1-48da-83b4-380e5444f3b7",
+              "70f3eec9-9b86-4bcc-9563-4d48e10cdec7",
+              "a3361bb8-fc64-420e-8545-66065ab1c25a"
+            ],
+            "responses": [
+              {
+                "id": "494f1192-a6a1-48da-83b4-380e5444f3b7",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788012,
+                "request": "89c73506-2cac-4df3-ac6d-e35307936d1f",
+                "name": "Success — COD quote",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"pickupPincode\": \"122002\",\n  \"deliveryPincode\": \"201301\",\n  \"zone\": \"ROI\",\n  \"weightGrams\": 500,\n  \"paymentMethod\": \"COD\",\n  \"rates\": [\n    {\n      \"courier\": \"SHADOWFAX\",\n      \"forwardCharge\": 62.5,\n      \"codCharge\": 30,\n      \"totalCharge\": 92.5,\n      \"rtoCharge\": 55\n    },\n    {\n      \"courier\": \"DELHIVERY\",\n      \"forwardCharge\": 71,\n      \"codCharge\": 30,\n      \"totalCharge\": 101,\n      \"rtoCharge\": 62\n    }\n  ]\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"b1692c03-0dc1-4173-991d-175bb7ac778c\",\"method\":\"GET\",\"description\":\"Quotes what a shipment will cost before you create it, for every courier your shop is configured for, cheapest first.\\n\\n`forwardCharge` is the shipping charge for the route zone and weight slab, and is the amount debited from your wallet once the shipment is picked up. `codCharge` is the fee deducted from your COD remittance when the shipment is delivered, `max(flat fee, percentage of collectibleAmount)`; it is `0` for PREPAID. `totalCharge` is the sum of the two.\\n\\n`rtoCharge` is informational and **not** included in `totalCharge`. It is what a return-to-origin would cost on top if the shipment comes back undelivered.\\n\\nAll amounts are in INR and GST-inclusive.\\n\\nThe quote applies to the courier that actually carries the shipment. `POST /v1/forward` picks by your priority order, so to lock in a specific quote, pass that one courier in `preferredTpls` on create.\\n\\nQuoted on the `weightGrams` you declare. If the courier reports a different weight after pickup, the charge is re-priced at the new slab and the difference is adjusted on your wallet.\\n\\nA successful response does not confirm serviceability; that is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/rates?pickupPincode=122002&deliveryPincode=201301&weightGrams=500&paymentMethod=COD&collectibleAmount=1299\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"122002\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"201301\",\"description\":\"Buyer pincode, exactly 6 digits\"},{\"key\":\"weightGrams\",\"value\":\"500\",\"description\":\"Shipment weight in grams, > 0\"},{\"key\":\"paymentMethod\",\"value\":\"COD\",\"description\":\"PREPAID or COD. Optional, defaults to PREPAID\"},{\"key\":\"collectibleAmount\",\"value\":\"1299\",\"description\":\"Amount the courier collects from the buyer. Required and > 0 when paymentMethod=COD, ignored otherwise\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "70f3eec9-9b86-4bcc-9563-4d48e10cdec7",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788013,
+                "request": "89c73506-2cac-4df3-ac6d-e35307936d1f",
+                "name": "Success — prepaid quote",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"pickupPincode\": \"122002\",\n  \"deliveryPincode\": \"201301\",\n  \"zone\": \"ROI\",\n  \"weightGrams\": 500,\n  \"paymentMethod\": \"PREPAID\",\n  \"rates\": [\n    {\n      \"courier\": \"SHADOWFAX\",\n      \"forwardCharge\": 62.5,\n      \"codCharge\": 0,\n      \"totalCharge\": 62.5,\n      \"rtoCharge\": 55\n    },\n    {\n      \"courier\": \"DELHIVERY\",\n      \"forwardCharge\": 71,\n      \"codCharge\": 0,\n      \"totalCharge\": 71,\n      \"rtoCharge\": 62\n    }\n  ]\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"1598cb19-dc22-4c5c-8d27-b2a7aee3d6a0\",\"method\":\"GET\",\"description\":\"Quotes what a shipment will cost before you create it, for every courier your shop is configured for, cheapest first.\\n\\n`forwardCharge` is the shipping charge for the route zone and weight slab, and is the amount debited from your wallet once the shipment is picked up. `codCharge` is the fee deducted from your COD remittance when the shipment is delivered, `max(flat fee, percentage of collectibleAmount)`; it is `0` for PREPAID. `totalCharge` is the sum of the two.\\n\\n`rtoCharge` is informational and **not** included in `totalCharge`. It is what a return-to-origin would cost on top if the shipment comes back undelivered.\\n\\nAll amounts are in INR and GST-inclusive.\\n\\nThe quote applies to the courier that actually carries the shipment. `POST /v1/forward` picks by your priority order, so to lock in a specific quote, pass that one courier in `preferredTpls` on create.\\n\\nQuoted on the `weightGrams` you declare. If the courier reports a different weight after pickup, the charge is re-priced at the new slab and the difference is adjusted on your wallet.\\n\\nA successful response does not confirm serviceability; that is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/rates?pickupPincode=122002&deliveryPincode=201301&weightGrams=500&paymentMethod=COD&collectibleAmount=1299\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"122002\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"201301\",\"description\":\"Buyer pincode, exactly 6 digits\"},{\"key\":\"weightGrams\",\"value\":\"500\",\"description\":\"Shipment weight in grams, > 0\"},{\"key\":\"paymentMethod\",\"value\":\"COD\",\"description\":\"PREPAID or COD. Optional, defaults to PREPAID\"},{\"key\":\"collectibleAmount\",\"value\":\"1299\",\"description\":\"Amount the courier collects from the buyer. Required and > 0 when paymentMethod=COD, ignored otherwise\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "a3361bb8-fc64-420e-8545-66065ab1c25a",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788014,
+                "request": "89c73506-2cac-4df3-ac6d-e35307936d1f",
+                "name": "Validation error",
+                "status": "Bad Request",
+                "responseCode": {
+                  "code": 400,
+                  "name": "Bad Request",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"collectibleAmount must be a number > 0 when paymentMethod is COD\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"7f376191-3c60-45d5-a46a-f79024d6faaa\",\"method\":\"GET\",\"description\":\"Quotes what a shipment will cost before you create it, for every courier your shop is configured for, cheapest first.\\n\\n`forwardCharge` is the shipping charge for the route zone and weight slab, and is the amount debited from your wallet once the shipment is picked up. `codCharge` is the fee deducted from your COD remittance when the shipment is delivered, `max(flat fee, percentage of collectibleAmount)`; it is `0` for PREPAID. `totalCharge` is the sum of the two.\\n\\n`rtoCharge` is informational and **not** included in `totalCharge`. It is what a return-to-origin would cost on top if the shipment comes back undelivered.\\n\\nAll amounts are in INR and GST-inclusive.\\n\\nThe quote applies to the courier that actually carries the shipment. `POST /v1/forward` picks by your priority order, so to lock in a specific quote, pass that one courier in `preferredTpls` on create.\\n\\nQuoted on the `weightGrams` you declare. If the courier reports a different weight after pickup, the charge is re-priced at the new slab and the difference is adjusted on your wallet.\\n\\nA successful response does not confirm serviceability; that is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/rates?pickupPincode=122002&deliveryPincode=201301&weightGrams=500&paymentMethod=COD&collectibleAmount=1299\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"122002\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"201301\",\"description\":\"Buyer pincode, exactly 6 digits\"},{\"key\":\"weightGrams\",\"value\":\"500\",\"description\":\"Shipment weight in grams, > 0\"},{\"key\":\"paymentMethod\",\"value\":\"COD\",\"description\":\"PREPAID or COD. Optional, defaults to PREPAID\"},{\"key\":\"collectibleAmount\",\"value\":\"1299\",\"description\":\"Amount the courier collects from the buyer. Required and > 0 when paymentMethod=COD, ignored otherwise\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+            "name": "1. Create Return AWB",
+            "dataMode": "raw",
+            "data": null,
+            "rawModeData": "{\n  // qcRequired        | boolean | OPTIONAL | default false | when true, terminal status may be QC_FAILED\n  \"qcRequired\": false,\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled returns (reusable after cancel)\n  \"clientReferenceId\": \"RTN-RP-0001\",\n  // returnReason      | string  | OPTIONAL | <= 200 chars | defaults to \"API_INITIATED\"\n  \"returnReason\": \"DAMAGED\",\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\n  \"weightGrams\": 1200,\n  // declaredValue     | number  | REQUIRED | > 0\n  \"declaredValue\": 1798.00,\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\n  // \"preferredTpls\": [\"DELHIVERY\", \"SHADOWFAX\"],\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\n  \"items\": [\n    {\n      \"name\": \"Cotton T-Shirt — Blue (M)\",         // string  | REQUIRED | <= 200 chars\n      \"sku\": \"TS-BLU-M\",                            // string  | REQUIRED | <= 64 chars\n      \"quantity\": 1,                                // integer | REQUIRED | >= 1\n      \"price\": 499.0,                               // number  | REQUIRED | >= 0\n      \"hsnCode\": \"6109\",                            // string  | OPTIONAL | <= 8 chars\n      \"imageUrl\": \"https://cdn.example.com/t.jpg\",  // string  | OPTIONAL | valid URL\n      \"size\": \"M\",                                  // string  | OPTIONAL | <= 32 chars\n      \"color\": \"Blue\"                               // string  | OPTIONAL | <= 64 chars\n    },\n    {\n      \"name\": \"Denim Jeans — 32\",\n      \"sku\": \"DJ-32\",\n      \"quantity\": 1,\n      \"price\": 1299.0,\n      \"hsnCode\": \"6203\",\n      \"size\": \"32\",\n      \"color\": \"Indigo\"\n    }\n  ],\n  // pickupAddress     | object  | REQUIRED | buyer (courier picks up the return here)\n  \"pickupAddress\": {\n    \"name\": \"Riya Sharma\",                 // string | REQUIRED | <= 200 chars\n    \"phone\": \"9000000002\",                 // string | REQUIRED | exactly 10 digits\n    \"address1\": \"Flat 12B, Green Heights\", // string | REQUIRED | <= 250 chars\n    \"address2\": \"Sector 18\",               // string | OPTIONAL | <= 250 chars\n    \"city\": \"Noida\",                       // string | REQUIRED | <= 100 chars\n    \"state\": \"Uttar Pradesh\",              // string | REQUIRED | <= 100 chars\n    \"pincode\": \"201301\",                   // string | REQUIRED | exactly 6 digits\n    \"country\": \"India\"                     // string | REQUIRED | must be \"India\"\n  },\n  // deliveryAddress   | object  | REQUIRED | seller warehouse (return delivered here) — same field rules as pickupAddress\n  \"deliveryAddress\": {\n    \"name\": \"Acme WH\",\n    \"phone\": \"9000000001\",\n    \"address1\": \"Plot 45, Phase II\",\n    \"city\": \"Gurgaon\",\n    \"state\": \"Haryana\",\n    \"pincode\": \"122002\",\n    \"country\": \"India\"\n  }\n}",
+            "descriptionFormat": null,
+            "description": "Create a reverse-pickup (return) shipment. `pickupAddress` = buyer (courier picks up the return here); `deliveryAddress` = seller warehouse (return is delivered here). On success returns `awb` and `courier`.\n\n**Parameter requirements:**\n- `clientReferenceId` — string, required, ≤ 64 chars. Shop-level unique among non-cancelled returns; reusable after the prior return is cancelled.\n- `qcRequired` — boolean, optional (default `false`). When `true`, terminal status may be `QC_FAILED`.\n- `returnReason` — string, optional, ≤ 200 chars (defaults to `API_INITIATED`).\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\n- `declaredValue` — number, required, must be `> 0`.\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\n- `items` — array, required, 1–50 entries:\n  - `name` — string, required, ≤ 200 chars\n  - `sku` — string, required, ≤ 64 chars\n  - `quantity` — integer, required, must be `>= 1`\n  - `price` — number, required, must be `>= 0`\n  - `hsnCode` — string, optional, ≤ 8 chars\n  - `imageUrl` — string, optional, URL\n  - `size` — string, optional, ≤ 32 chars\n  - `color` — string, optional, ≤ 64 chars\n- `pickupAddress` — object, required (buyer).\n- `deliveryAddress` — object, required (seller warehouse).\n\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\n- `name` — string, required, ≤ 200 chars\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\n- `address1` — string, required, ≤ 250 chars\n- `address2` — string, optional, ≤ 250 chars\n- `city` — string, required, ≤ 100 chars\n- `state` — string, required, ≤ 100 chars\n- `pincode` — string, required, exactly 6 digits\n- `country` — string, required, must be `\"India\"`\n\n> **Note:** this body is annotated with `//` validation comments for reference and is **not valid JSON to send as-is** — strip the `//` comments before sending.",
+            "variables": null,
+            "events": [
+              {
+                "listen": "test",
+                "script": {
+                  "type": "text/javascript",
+                  "exec": [
+                    "const res = pm.response.json();",
+                    "if (res && res.awb) pm.collectionVariables.set('awb', res.awb);",
+                    "pm.test('status SUCCESS', () => pm.expect(res.status).to.eql('SUCCESS'));"
+                  ],
+                  "id": "8c275e13-c6e6-483b-9f09-6d49fdc4eb79"
+                }
+              }
+            ],
+            "auth": null,
+            "headers": "Content-Type: application/json\n",
+            "method": "POST",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/returns",
+            "preRequestScript": null,
+            "tests": "const res = pm.response.json();\nif (res && res.awb) pm.collectionVariables.set('awb', res.awb);\npm.test('status SUCCESS', () => pm.expect(res.status).to.eql('SUCCESS'));",
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787987,
+            "folder": "101336b7-b535-470c-98ec-9c2a633542e3",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "1cdda1fd-3d1a-4fc4-815f-c22783cd33a0",
+              "eff1d909-0fba-4391-b766-a82944ca1c34",
+              "6d8d5402-e753-4b24-9ffa-4d66aa439673",
+              "7a21c272-acc0-47a4-9f10-f16fef938cc5"
+            ],
+            "dataOptions": {
+              "raw": null
+            },
+            "responses": [
+              {
+                "id": "1cdda1fd-3d1a-4fc4-815f-c22783cd33a0",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788017,
+                "request": "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"awb\": \"RTN9000000002\",\n  \"courier\": \"DELHIVERY\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"03d2c7ed-bfd8-4135-ae86-b3c1cb1cd7ad\",\"method\":\"POST\",\"description\":\"Create a reverse-pickup (return) shipment. `pickupAddress` = buyer (courier picks up the return here); `deliveryAddress` = seller warehouse (return is delivered here). On success returns `awb` and `courier`.\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Shop-level unique among non-cancelled returns; reusable after the prior return is cancelled.\\n- `qcRequired` — boolean, optional (default `false`). When `true`, terminal status may be `QC_FAILED`.\\n- `returnReason` — string, optional, ≤ 200 chars (defaults to `API_INITIATED`).\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n  - `size` — string, optional, ≤ 32 chars\\n  - `color` — string, optional, ≤ 64 chars\\n- `pickupAddress` — object, required (buyer).\\n- `deliveryAddress` — object, required (seller warehouse).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/returns\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // qcRequired        | boolean | OPTIONAL | default false | when true, terminal status may be QC_FAILED\\n  \\\"qcRequired\\\": false,\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled returns (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"RTN-RP-0001\\\",\\n  // returnReason      | string  | OPTIONAL | <= 200 chars | defaults to \\\"API_INITIATED\\\"\\n  \\\"returnReason\\\": \\\"DAMAGED\\\",\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\",  // string  | OPTIONAL | valid URL\\n      \\\"size\\\": \\\"M\\\",                                  // string  | OPTIONAL | <= 32 chars\\n      \\\"color\\\": \\\"Blue\\\"                               // string  | OPTIONAL | <= 64 chars\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\",\\n      \\\"size\\\": \\\"32\\\",\\n      \\\"color\\\": \\\"Indigo\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | buyer (courier picks up the return here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",                 // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000002\\\",                 // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Sector 18\\\",               // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Noida\\\",                       // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"201301\\\",                   // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"                     // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | seller warehouse (return delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",\\n    \\\"phone\\\": \\\"9000000001\\\",\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\",\\n    \\\"city\\\": \\\"Gurgaon\\\",\\n    \\\"state\\\": \\\"Haryana\\\",\\n    \\\"pincode\\\": \\\"122002\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "6d8d5402-e753-4b24-9ffa-4d66aa439673",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788019,
+                "request": "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+                "name": "Duplicate clientReferenceId",
+                "status": "Conflict",
+                "responseCode": {
+                  "code": 409,
+                  "name": "Conflict",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"DUPLICATE_CLIENT_REFERENCE\",\n  \"message\": \"an active return already exists for this clientReferenceId; cancel it before reusing\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"5db52669-f0f6-4544-9916-f46953d36965\",\"method\":\"POST\",\"description\":\"Create a reverse-pickup (return) shipment. `pickupAddress` = buyer (courier picks up the return here); `deliveryAddress` = seller warehouse (return is delivered here). On success returns `awb` and `courier`.\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Shop-level unique among non-cancelled returns; reusable after the prior return is cancelled.\\n- `qcRequired` — boolean, optional (default `false`). When `true`, terminal status may be `QC_FAILED`.\\n- `returnReason` — string, optional, ≤ 200 chars (defaults to `API_INITIATED`).\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n  - `size` — string, optional, ≤ 32 chars\\n  - `color` — string, optional, ≤ 64 chars\\n- `pickupAddress` — object, required (buyer).\\n- `deliveryAddress` — object, required (seller warehouse).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/returns\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // qcRequired        | boolean | OPTIONAL | default false | when true, terminal status may be QC_FAILED\\n  \\\"qcRequired\\\": false,\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled returns (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"RTN-RP-0001\\\",\\n  // returnReason      | string  | OPTIONAL | <= 200 chars | defaults to \\\"API_INITIATED\\\"\\n  \\\"returnReason\\\": \\\"DAMAGED\\\",\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\",  // string  | OPTIONAL | valid URL\\n      \\\"size\\\": \\\"M\\\",                                  // string  | OPTIONAL | <= 32 chars\\n      \\\"color\\\": \\\"Blue\\\"                               // string  | OPTIONAL | <= 64 chars\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\",\\n      \\\"size\\\": \\\"32\\\",\\n      \\\"color\\\": \\\"Indigo\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | buyer (courier picks up the return here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",                 // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000002\\\",                 // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Sector 18\\\",               // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Noida\\\",                       // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"201301\\\",                   // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"                     // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | seller warehouse (return delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",\\n    \\\"phone\\\": \\\"9000000001\\\",\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\",\\n    \\\"city\\\": \\\"Gurgaon\\\",\\n    \\\"state\\\": \\\"Haryana\\\",\\n    \\\"pincode\\\": \\\"122002\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "7a21c272-acc0-47a4-9f10-f16fef938cc5",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788020,
+                "request": "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+                "name": "Not serviceable",
+                "status": "Unprocessable Entity",
+                "responseCode": {
+                  "code": 422,
+                  "name": "Unprocessable Entity",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"NOT_SERVICEABLE\",\n  \"message\": \"no serviceable courier could be assigned for the pickup pincode\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"6f5f6c28-6fd8-486a-bcad-04528e779d0c\",\"method\":\"POST\",\"description\":\"Create a reverse-pickup (return) shipment. `pickupAddress` = buyer (courier picks up the return here); `deliveryAddress` = seller warehouse (return is delivered here). On success returns `awb` and `courier`.\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Shop-level unique among non-cancelled returns; reusable after the prior return is cancelled.\\n- `qcRequired` — boolean, optional (default `false`). When `true`, terminal status may be `QC_FAILED`.\\n- `returnReason` — string, optional, ≤ 200 chars (defaults to `API_INITIATED`).\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n  - `size` — string, optional, ≤ 32 chars\\n  - `color` — string, optional, ≤ 64 chars\\n- `pickupAddress` — object, required (buyer).\\n- `deliveryAddress` — object, required (seller warehouse).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/returns\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // qcRequired        | boolean | OPTIONAL | default false | when true, terminal status may be QC_FAILED\\n  \\\"qcRequired\\\": false,\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled returns (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"RTN-RP-0001\\\",\\n  // returnReason      | string  | OPTIONAL | <= 200 chars | defaults to \\\"API_INITIATED\\\"\\n  \\\"returnReason\\\": \\\"DAMAGED\\\",\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\",  // string  | OPTIONAL | valid URL\\n      \\\"size\\\": \\\"M\\\",                                  // string  | OPTIONAL | <= 32 chars\\n      \\\"color\\\": \\\"Blue\\\"                               // string  | OPTIONAL | <= 64 chars\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\",\\n      \\\"size\\\": \\\"32\\\",\\n      \\\"color\\\": \\\"Indigo\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | buyer (courier picks up the return here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",                 // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000002\\\",                 // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Sector 18\\\",               // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Noida\\\",                       // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"201301\\\",                   // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"                     // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | seller warehouse (return delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",\\n    \\\"phone\\\": \\\"9000000001\\\",\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\",\\n    \\\"city\\\": \\\"Gurgaon\\\",\\n    \\\"state\\\": \\\"Haryana\\\",\\n    \\\"pincode\\\": \\\"122002\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "eff1d909-0fba-4391-b766-a82944ca1c34",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788018,
+                "request": "b5d766e2-87f1-4b60-b838-e0037bfc7244",
+                "name": "Validation error",
+                "status": "Bad Request",
+                "responseCode": {
+                  "code": 400,
+                  "name": "Bad Request",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"pickupAddress.pincode must be exactly 6 digits\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"44b6a95f-e731-46dd-8b26-ad24b2bdf908\",\"method\":\"POST\",\"description\":\"Create a reverse-pickup (return) shipment. `pickupAddress` = buyer (courier picks up the return here); `deliveryAddress` = seller warehouse (return is delivered here). On success returns `awb` and `courier`.\\n\\n**Parameter requirements:**\\n- `clientReferenceId` — string, required, ≤ 64 chars. Shop-level unique among non-cancelled returns; reusable after the prior return is cancelled.\\n- `qcRequired` — boolean, optional (default `false`). When `true`, terminal status may be `QC_FAILED`.\\n- `returnReason` — string, optional, ≤ 200 chars (defaults to `API_INITIATED`).\\n- `weightGrams` — number, required, must be `> 0` (package weight in grams).\\n- `declaredValue` — number, required, must be `> 0`.\\n- `preferredTpls` — array of strings, optional. Ordered courier preference; each value must be a courier your shop is configured for (defaults: `SHADOWFAX`, `DELHIVERY`). Empty/omitted uses your shop's default order. An unconfigured value returns `400 INVALID_PREFERRED_TPL`.\\n- `items` — array, required, 1–50 entries:\\n  - `name` — string, required, ≤ 200 chars\\n  - `sku` — string, required, ≤ 64 chars\\n  - `quantity` — integer, required, must be `>= 1`\\n  - `price` — number, required, must be `>= 0`\\n  - `hsnCode` — string, optional, ≤ 8 chars\\n  - `imageUrl` — string, optional, URL\\n  - `size` — string, optional, ≤ 32 chars\\n  - `color` — string, optional, ≤ 64 chars\\n- `pickupAddress` — object, required (buyer).\\n- `deliveryAddress` — object, required (seller warehouse).\\n\\n**Address object fields** (`pickupAddress`, `deliveryAddress`):\\n- `name` — string, required, ≤ 200 chars\\n- `phone` — string, required, exactly 10 digits (no spaces, `+`, or country code)\\n- `address1` — string, required, ≤ 250 chars\\n- `address2` — string, optional, ≤ 250 chars\\n- `city` — string, required, ≤ 100 chars\\n- `state` — string, required, ≤ 100 chars\\n- `pincode` — string, required, exactly 6 digits\\n- `country` — string, required, must be `\\\"India\\\"`\",\"headers\":\"Content-Type: application/json\",\"dataMode\":\"raw\",\"url\":\"{{base_url}}/v1/returns\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Content-Type\",\"value\":\"application/json\"}],\"data\":\"{\\n  // qcRequired        | boolean | OPTIONAL | default false | when true, terminal status may be QC_FAILED\\n  \\\"qcRequired\\\": false,\\n  // clientReferenceId | string  | REQUIRED | <= 64 chars | unique among your non-cancelled returns (reusable after cancel)\\n  \\\"clientReferenceId\\\": \\\"RTN-RP-0001\\\",\\n  // returnReason      | string  | OPTIONAL | <= 200 chars | defaults to \\\"API_INITIATED\\\"\\n  \\\"returnReason\\\": \\\"DAMAGED\\\",\\n  // weightGrams       | number  | REQUIRED | > 0 | total package weight in grams\\n  \\\"weightGrams\\\": 1200,\\n  // declaredValue     | number  | REQUIRED | > 0\\n  \\\"declaredValue\\\": 1798.00,\\n  // preferredTpls     | array   | OPTIONAL | ordered courier preference; each must be a courier your shop is configured for (defaults: SHADOWFAX, DELHIVERY); empty/omitted = shop defaults\\n  // \\\"preferredTpls\\\": [\\\"DELHIVERY\\\", \\\"SHADOWFAX\\\"],\\n  // items             | array   | REQUIRED | 1 to 50 entries (one entry per SKU)\\n  \\\"items\\\": [\\n    {\\n      \\\"name\\\": \\\"Cotton T-Shirt — Blue (M)\\\",         // string  | REQUIRED | <= 200 chars\\n      \\\"sku\\\": \\\"TS-BLU-M\\\",                            // string  | REQUIRED | <= 64 chars\\n      \\\"quantity\\\": 1,                                // integer | REQUIRED | >= 1\\n      \\\"price\\\": 499.0,                               // number  | REQUIRED | >= 0\\n      \\\"hsnCode\\\": \\\"6109\\\",                            // string  | OPTIONAL | <= 8 chars\\n      \\\"imageUrl\\\": \\\"https://cdn.example.com/t.jpg\\\",  // string  | OPTIONAL | valid URL\\n      \\\"size\\\": \\\"M\\\",                                  // string  | OPTIONAL | <= 32 chars\\n      \\\"color\\\": \\\"Blue\\\"                               // string  | OPTIONAL | <= 64 chars\\n    },\\n    {\\n      \\\"name\\\": \\\"Denim Jeans — 32\\\",\\n      \\\"sku\\\": \\\"DJ-32\\\",\\n      \\\"quantity\\\": 1,\\n      \\\"price\\\": 1299.0,\\n      \\\"hsnCode\\\": \\\"6203\\\",\\n      \\\"size\\\": \\\"32\\\",\\n      \\\"color\\\": \\\"Indigo\\\"\\n    }\\n  ],\\n  // pickupAddress     | object  | REQUIRED | buyer (courier picks up the return here)\\n  \\\"pickupAddress\\\": {\\n    \\\"name\\\": \\\"Riya Sharma\\\",                 // string | REQUIRED | <= 200 chars\\n    \\\"phone\\\": \\\"9000000002\\\",                 // string | REQUIRED | exactly 10 digits\\n    \\\"address1\\\": \\\"Flat 12B, Green Heights\\\", // string | REQUIRED | <= 250 chars\\n    \\\"address2\\\": \\\"Sector 18\\\",               // string | OPTIONAL | <= 250 chars\\n    \\\"city\\\": \\\"Noida\\\",                       // string | REQUIRED | <= 100 chars\\n    \\\"state\\\": \\\"Uttar Pradesh\\\",              // string | REQUIRED | <= 100 chars\\n    \\\"pincode\\\": \\\"201301\\\",                   // string | REQUIRED | exactly 6 digits\\n    \\\"country\\\": \\\"India\\\"                     // string | REQUIRED | must be \\\"India\\\"\\n  },\\n  // deliveryAddress   | object  | REQUIRED | seller warehouse (return delivered here) — same field rules as pickupAddress\\n  \\\"deliveryAddress\\\": {\\n    \\\"name\\\": \\\"Acme WH\\\",\\n    \\\"phone\\\": \\\"9000000001\\\",\\n    \\\"address1\\\": \\\"Plot 45, Phase II\\\",\\n    \\\"city\\\": \\\"Gurgaon\\\",\\n    \\\"state\\\": \\\"Haryana\\\",\\n    \\\"pincode\\\": \\\"122002\\\",\\n    \\\"country\\\": \\\"India\\\"\\n  }\\n}\"}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "be7da443-5146-4fb0-9c52-5d26eaa9f989",
+            "name": "2. Track — GET /v1/forward/track",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Polls current status for one or more AWBs (comma-separated, max 50). AWBs not belonging to your shop are silently omitted from `results`. `statusDate` format: `02-Jan-2006 15:04:05` (IST).",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward/track?awbs={{awb}}",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [
+              {
+                "key": "awbs",
+                "value": "{{awb}}",
+                "description": "Comma-separated AWBs, max 50"
+              }
+            ],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787982,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "90ade6e9-1faa-4696-bde9-6dfcb427cb2b"
+            ],
+            "responses": [
+              {
+                "id": "90ade6e9-1faa-4696-bde9-6dfcb427cb2b",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788006,
+                "request": "be7da443-5146-4fb0-9c52-5d26eaa9f989",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"results\": [\n    {\n      \"awb\": \"12345678901234\",\n      \"currentStatus\": \"SHIPPED\",\n      \"statusDate\": \"06-Jun-2026 09:15:02\",\n      \"history\": [\n        { \"status\": \"SHIPPED\", \"statusDate\": \"06-Jun-2026 09:15:02\" },\n        { \"status\": \"PACKED\", \"statusDate\": \"05-Jun-2026 18:40:11\" }\n      ]\n    }\n  ]\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"09091d57-0517-4b3c-af28-33d91c8bcf90\",\"method\":\"GET\",\"description\":\"Polls current status for one or more AWBs (comma-separated, max 50). AWBs not belonging to your shop are silently omitted from `results`. `statusDate` format: `02-Jan-2006 15:04:05` (IST).\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/track?awbs={{awb}}\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"awbs\",\"value\":\"{{awb}}\",\"description\":\"Comma-separated AWBs, max 50\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "bf42d022-5e0e-4613-8207-02ea69336569",
+            "name": "3. Cancel — POST /v1/returns/{awb}/cancel",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Cancels a return AWB. Cannot cancel after pickup / delivery / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled return returns 200 with `message: \"return already cancelled\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new return.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "POST",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/returns/{{awb}}/cancel",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787989,
+            "folder": "101336b7-b535-470c-98ec-9c2a633542e3",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "9eae71b6-aeb0-458d-9d8c-052856cded99",
+              "962c7f6a-38c2-4dd0-b1f8-37468654fcb4"
+            ],
+            "responses": [
+              {
+                "id": "962c7f6a-38c2-4dd0-b1f8-37468654fcb4",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788023,
+                "request": "bf42d022-5e0e-4613-8207-02ea69336569",
+                "name": "Cannot cancel (post-pickup)",
+                "status": "Conflict",
+                "responseCode": {
+                  "code": 409,
+                  "name": "Conflict",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"CANCEL_FAILED\",\n  \"message\": \"return cannot be cancelled in its current state (already picked / delivered / lost)\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"4b1fe442-8649-4016-9a2b-8af98f66f6fb\",\"method\":\"POST\",\"description\":\"Cancels a return AWB. Cannot cancel after pickup / delivery / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled return returns 200 with `message: \\\"return already cancelled\\\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new return.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/returns/{{awb}}/cancel\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "9eae71b6-aeb0-458d-9d8c-052856cded99",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788022,
+                "request": "bf42d022-5e0e-4613-8207-02ea69336569",
+                "name": "Success",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"awb\": \"RTN9000000002\",\n  \"message\": \"return cancelled\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"53b87c00-ec97-4cae-a63a-547d31df6b9d\",\"method\":\"POST\",\"description\":\"Cancels a return AWB. Cannot cancel after pickup / delivery / loss — returns 409 with code `CANCEL_FAILED` in that case. Idempotent: cancelling an already-cancelled return returns 200 with `message: \\\"return already cancelled\\\"`. Once cancelled, the same `clientReferenceId` becomes reusable for a new return.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/returns/{{awb}}/cancel\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "e89611a2-097d-4152-8269-a97bbfce0205",
+            "name": "4. Delivery Estimate — GET /v1/forward/edd",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Estimates delivery time before you create a shipment.\n\n`minDays` and `maxDays` are days **after the courier picks up**, not days from order creation, so add however long you take to hand the parcel over. `minDays` is the median of comparable past shipments and `maxDays` the 90th percentile.\n\n`basedOn` says how specific the estimate is, most to least: `CITY`, `STATE`, `ZONE`, `NETWORK`. Treat `NETWORK` as low confidence: it means we had no history for the route, or could not place one of the pincodes, so you are getting a network-wide average.\n\n**This endpoint always returns an estimate for a well-formed request.** It never answers not-found. If a pincode is unrecognised, `zone` comes back empty, which is a useful hint that the pincode may be wrong even though the call succeeded.\n\nFigures come from delivered ShipPrime shipments over the trailing 90 days and are recomputed once a day, so repeated calls the same day return the same numbers. They are observed averages, not courier SLAs, and are courier-agnostic: passing `preferredTpls` on create does not change them. A successful response does not confirm serviceability, which is resolved when you call `POST /v1/forward`.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/forward/edd?pickupPincode=395003&deliveryPincode=400001",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [
+              {
+                "key": "pickupPincode",
+                "value": "395003",
+                "description": "Seller warehouse pincode, exactly 6 digits"
+              },
+              {
+                "key": "deliveryPincode",
+                "value": "400001",
+                "description": "Buyer pincode, exactly 6 digits"
+              }
+            ],
+            "headerData": [],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787984,
+            "folder": "8009049b-97c6-40b8-b011-406fd54236f1",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "8f47f5c9-7404-4ff8-84b8-cdc1c7eef8f4",
+              "7dea7c07-c427-4a20-a1c8-993fa30354be",
+              "cf6807b4-bf17-49f5-8285-74efae75f2e9"
+            ],
+            "responses": [
+              {
+                "id": "7dea7c07-c427-4a20-a1c8-993fa30354be",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788010,
+                "request": "e89611a2-097d-4152-8269-a97bbfce0205",
+                "name": "Success — network fallback (unrecognised pincode)",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"pickupPincode\": \"500105\",\n  \"deliveryPincode\": \"400001\",\n  \"zone\": \"\",\n  \"minDays\": 4,\n  \"maxDays\": 6,\n  \"basedOn\": \"NETWORK\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"9efb616e-afea-423f-8e46-e2c5b9109db2\",\"method\":\"GET\",\"description\":\"Estimates delivery time before you create a shipment.\\n\\n`minDays` and `maxDays` are days **after the courier picks up**, not days from order creation, so add however long you take to hand the parcel over. `minDays` is the median of comparable past shipments and `maxDays` the 90th percentile.\\n\\n`basedOn` says how specific the estimate is, most to least: `CITY`, `STATE`, `ZONE`, `NETWORK`. Treat `NETWORK` as low confidence: it means we had no history for the route, or could not place one of the pincodes, so you are getting a network-wide average.\\n\\n**This endpoint always returns an estimate for a well-formed request.** It never answers not-found. If a pincode is unrecognised, `zone` comes back empty, which is a useful hint that the pincode may be wrong even though the call succeeded.\\n\\nFigures come from delivered ShipPrime shipments over the trailing 90 days and are recomputed once a day, so repeated calls the same day return the same numbers. They are observed averages, not courier SLAs, and are courier-agnostic: passing `preferredTpls` on create does not change them. A successful response does not confirm serviceability, which is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/edd?pickupPincode=395003&deliveryPincode=400001\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"395003\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"400001\",\"description\":\"Buyer pincode, exactly 6 digits\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "8f47f5c9-7404-4ff8-84b8-cdc1c7eef8f4",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788009,
+                "request": "e89611a2-097d-4152-8269-a97bbfce0205",
+                "name": "Success — city-level estimate",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"SUCCESS\",\n  \"pickupPincode\": \"395003\",\n  \"deliveryPincode\": \"400001\",\n  \"zone\": \"ROI\",\n  \"minDays\": 2,\n  \"maxDays\": 4,\n  \"basedOn\": \"CITY\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"87effa27-c30b-44f2-b512-7116861e6ae3\",\"method\":\"GET\",\"description\":\"Estimates delivery time before you create a shipment.\\n\\n`minDays` and `maxDays` are days **after the courier picks up**, not days from order creation, so add however long you take to hand the parcel over. `minDays` is the median of comparable past shipments and `maxDays` the 90th percentile.\\n\\n`basedOn` says how specific the estimate is, most to least: `CITY`, `STATE`, `ZONE`, `NETWORK`. Treat `NETWORK` as low confidence: it means we had no history for the route, or could not place one of the pincodes, so you are getting a network-wide average.\\n\\n**This endpoint always returns an estimate for a well-formed request.** It never answers not-found. If a pincode is unrecognised, `zone` comes back empty, which is a useful hint that the pincode may be wrong even though the call succeeded.\\n\\nFigures come from delivered ShipPrime shipments over the trailing 90 days and are recomputed once a day, so repeated calls the same day return the same numbers. They are observed averages, not courier SLAs, and are courier-agnostic: passing `preferredTpls` on create does not change them. A successful response does not confirm serviceability, which is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/edd?pickupPincode=395003&deliveryPincode=400001\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"395003\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"400001\",\"description\":\"Buyer pincode, exactly 6 digits\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "cf6807b4-bf17-49f5-8285-74efae75f2e9",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788011,
+                "request": "e89611a2-097d-4152-8269-a97bbfce0205",
+                "name": "Validation error",
+                "status": "Bad Request",
+                "responseCode": {
+                  "code": 400,
+                  "name": "Bad Request",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n  \"status\": \"FAILED\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"pickupPincode must be exactly 6 digits\"\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"61cb1ea7-cf5a-49c3-8eb8-621f24fe7776\",\"method\":\"GET\",\"description\":\"Estimates delivery time before you create a shipment.\\n\\n`minDays` and `maxDays` are days **after the courier picks up**, not days from order creation, so add however long you take to hand the parcel over. `minDays` is the median of comparable past shipments and `maxDays` the 90th percentile.\\n\\n`basedOn` says how specific the estimate is, most to least: `CITY`, `STATE`, `ZONE`, `NETWORK`. Treat `NETWORK` as low confidence: it means we had no history for the route, or could not place one of the pincodes, so you are getting a network-wide average.\\n\\n**This endpoint always returns an estimate for a well-formed request.** It never answers not-found. If a pincode is unrecognised, `zone` comes back empty, which is a useful hint that the pincode may be wrong even though the call succeeded.\\n\\nFigures come from delivered ShipPrime shipments over the trailing 90 days and are recomputed once a day, so repeated calls the same day return the same numbers. They are observed averages, not courier SLAs, and are courier-agnostic: passing `preferredTpls` on create does not change them. A successful response does not confirm serviceability, which is resolved when you call `POST /v1/forward`.\",\"headers\":\"\",\"url\":\"{{base_url}}/v1/forward/edd?pickupPincode=395003&deliveryPincode=400001\",\"pathVariableData\":[],\"queryParams\":[{\"key\":\"pickupPincode\",\"value\":\"395003\",\"description\":\"Seller warehouse pincode, exactly 6 digits\"},{\"key\":\"deliveryPincode\",\"value\":\"400001\",\"description\":\"Buyer pincode, exactly 6 digits\"}],\"headerData\":[],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          },
+          {
+            "id": "f33b03c2-6b9b-4b2e-b680-fdc9e0d4d0b7",
+            "name": "Track Single AWB",
+            "dataMode": null,
+            "data": null,
+            "rawModeData": null,
+            "descriptionFormat": null,
+            "description": "Track a single shipment by its AWB (Air Waybill) code.\n\n**Path Parameters:**\n- `awb_code` (required) — The AWB number of the shipment\n\n**Response:** Returns tracking data including current status, shipment track entries, activity history, and a `shipprime` object with human-readable order details.",
+            "variables": null,
+            "events": null,
+            "auth": null,
+            "headers": "Authorization: Bearer {{token}}\n",
+            "method": "GET",
+            "pathVariables": {},
+            "url": "{{base_url}}/v1/external/courier/track/awb/{{awb_code}}",
+            "preRequestScript": null,
+            "tests": null,
+            "currentHelper": null,
+            "helperAttributes": null,
+            "queryParams": [],
+            "headerData": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}",
+                "type": "text"
+              }
+            ],
+            "pathVariableData": [],
+            "protocolProfileBehavior": {
+              "disableBodyPruning": true
+            },
+            "dataDisabled": null,
+            "owner": "19315296",
+            "lastUpdatedBy": "19315296",
+            "lastRevision": 51914787990,
+            "folder": "506082c5-c7b4-408a-b7cd-592380ca63db",
+            "collection": "c8c3f48a-5983-433a-b6fe-d457b58154ce",
+            "createdAt": "2026-09-16T06:28:50.000Z",
+            "updatedAt": "2026-09-16T06:28:50.000Z",
+            "responses_order": [
+              "a80e0295-87f1-4176-83af-d5eddeb25a6a",
+              "b04d867d-844e-47c9-9dae-17b400dc7b49"
+            ],
+            "responses": [
+              {
+                "id": "a80e0295-87f1-4176-83af-d5eddeb25a6a",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788024,
+                "request": "f33b03c2-6b9b-4b2e-b680-fdc9e0d4d0b7",
+                "name": "Successful Response",
+                "status": "OK",
+                "responseCode": {
+                  "code": 200,
+                  "name": "OK",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"tracking_data\": {\n        \"track_status\": 1,\n        \"shipment_status\": 6,\n        \"shipment_track\": [\n            {\n                \"id\": 1001,\n                \"awb_code\": \"AWB123456\",\n                \"courier_company_id\": 0,\n                \"shipment_id\": 1001,\n                \"order_id\": 1001,\n                \"pickup_date\": null,\n                \"delivered_date\": null,\n                \"weight\": \"0.50\",\n                \"packages\": 1,\n                \"current_status\": \"shipped\",\n                \"delivered_to\": \"\",\n                \"destination\": \"Mumbai\",\n                \"consignee_name\": \"John Doe\",\n                \"origin\": \"Delhi\",\n                \"courier_name\": \"Delhivery\",\n                \"pod\": \"Not Available\",\n                \"pod_status\": \"N/A\"\n            }\n        ],\n        \"shipment_track_activities\": [\n            {\n                \"date\": \"2026-02-25 14:30:00\",\n                \"status\": \"shipped\",\n                \"activity\": \"shipped\",\n                \"location\": \"Mumbai\",\n                \"sr-status\": \"NA\",\n                \"sr-status-label\": \"NA\"\n            },\n            {\n                \"date\": \"2026-02-24 10:00:00\",\n                \"status\": \"packed\",\n                \"activity\": \"packed\",\n                \"location\": \"Mumbai\",\n                \"sr-status\": \"NA\",\n                \"sr-status-label\": \"NA\"\n            }\n        ],\n        \"track_url\": \"https://www.delhivery.com/track/package/AWB123456\",\n        \"etd\": null,\n        \"shipprime\": {\n            \"order_id\": 1001,\n            \"client_order_id\": \"EXT-12345\",\n            \"status\": \"SHIPPED\",\n            \"delivered_at\": null,\n            \"picked_at\": \"2026-02-25T14:30:00Z\",\n            \"rto_at\": null\n        }\n    }\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"8ad05609-1e46-42b4-af57-5b17b4d95551\",\"method\":\"GET\",\"headers\":\"Authorization: Bearer {{token}}\",\"url\":\"{{base_url}}/v1/external/courier/track/awb/AWB123456\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              },
+              {
+                "id": "b04d867d-844e-47c9-9dae-17b400dc7b49",
+                "owner": "19315296",
+                "lastUpdatedBy": "19315296",
+                "lastRevision": 51914788025,
+                "request": "f33b03c2-6b9b-4b2e-b680-fdc9e0d4d0b7",
+                "name": "AWB Not Found",
+                "status": "Not Found",
+                "responseCode": {
+                  "code": 404,
+                  "name": "Not Found",
+                  "detail": ""
+                },
+                "time": null,
+                "headers": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "cookies": [],
+                "mime": "",
+                "text": "{\n    \"message\": \"404 Not Found\",\n    \"status_code\": 404\n}",
+                "language": "json",
+                "rawDataType": "text",
+                "requestObject": "{\"id\":\"21d32362-8ae2-43fb-accf-44c7f473abbe\",\"method\":\"GET\",\"headers\":\"Authorization: Bearer {{token}}\",\"url\":\"{{base_url}}/v1/external/courier/track/awb/INVALID_AWB\",\"pathVariableData\":[],\"queryParams\":[],\"headerData\":[{\"key\":\"Authorization\",\"value\":\"Bearer {{token}}\",\"type\":\"text\"}],\"dataMode\":null,\"data\":null}",
+                "createdAt": "2026-09-16T06:28:50.000Z",
+                "updatedAt": "2026-09-16T06:28:50.000Z"
+              }
+            ]
+          }
+        ]
+      },
+      "revision": 51914787971
+    }
+  ],
+  "max_id": 52265991056,
+  "count": 1,
+  "since_id": 0,
+  "last_since_id": 0,
+  "sync_timestamp": 1791195764,
+  "reset_timestamp": 1465257600
+}

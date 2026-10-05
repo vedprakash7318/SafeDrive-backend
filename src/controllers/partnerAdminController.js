@@ -188,6 +188,30 @@ export const updatePartnerOrderStatus = async (req, res) => {
   }
 };
 
+export const generateShipPrimePartnerLabel = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await PartnerOrder.findById(id);
+    
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found.' });
+    }
+
+    if (!order.trackingNumber) {
+      return res.status(400).json({ success: false, message: 'Order does not have an AWB / Tracking Number yet.' });
+    }
+
+    if (!order.shippingLabelUrl) {
+      return res.status(400).json({ success: false, message: 'Label URL not found. Ensure the order was properly dispatched via ShipPrime.' });
+    }
+
+    return res.json({ success: true, labelUrl: order.shippingLabelUrl });
+  } catch (error) {
+    console.error('Error fetching label:', error);
+    res.status(500).json({ success: false, message: error.message || 'Server Error' });
+  }
+};
+
 export const cancelShipPrimePartnerOrder = async (req, res) => {
   try {
     const order = await PartnerOrder.findById(req.params.id);

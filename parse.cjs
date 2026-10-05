@@ -1,0 +1,1 @@
+const fs = require('fs'); const html = fs.readFileSync('pm.html', 'utf8'); const match = html.match(/id="__NEXT_DATA__"[^>]*>({.*})<\/script>/); if(match) { fs.writeFileSync('pm.json', match[1]); console.log('Found NEXT_DATA'); } else { console.log('Not found'); }

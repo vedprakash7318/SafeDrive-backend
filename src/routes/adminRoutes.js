@@ -63,7 +63,10 @@ import {
   getAdminOrders,
   updateAdminOrderStatus,
   cancelShipPrimeOrder,
+  generateShipPrimeLabel,
   returnShipPrimeOrder,
+  trackShipPrimeOrder,
+  getShipPrimeWallet,
   getAdminOrderStats,
   processOrderRefund,
   getAdminUserBankDetails,
@@ -91,6 +94,7 @@ import {
   getAvailablePartnerTags,
   updatePartnerOrderStatus,
   cancelShipPrimePartnerOrder,
+  generateShipPrimePartnerLabel,
   returnShipPrimePartnerOrder
 } from '../controllers/partnerAdminController.js';
 import { protect, adminOnly } from '../middlewares/authMiddleware.js';
@@ -106,7 +110,10 @@ router.use(protect, adminOnly);
 
 router.get('/stats', getStats);
 router.get('/dashboard', getStats);
+import { generatePDFBatch } from '../controllers/pdfController.js';
+
 router.post('/qr/generate', generateQRBatch);
+router.post('/qr/generate-pdf', generatePDFBatch);
 router.get('/qr/next-number', getNextSequenceNumber);
 router.get('/qr/groups', getQRGroups);
 router.get('/qr/batches', getQRGroups);
@@ -172,9 +179,11 @@ router.get('/orders', getAdminOrders);
 router.post('/orders/upload-receipt', upload.single('file'), uploadOrderReceipt);
 router.patch('/orders/:id/status', updateAdminOrderStatus);
 router.post('/orders/:id/refund', processOrderRefund);
+router.post('/orders/:id/shipprime-label', generateShipPrimeLabel);
 router.post('/orders/:id/shipprime-cancel', cancelShipPrimeOrder);
 router.post('/orders/:id/shipprime-return', returnShipPrimeOrder);
-
+router.get('/orders/:id/shipprime-track', trackShipPrimeOrder);
+router.get('/shipprime-wallet', getShipPrimeWallet);
 router.get('/users', getUsers);
 router.get('/users/:id', getUserById);
 router.get('/users/:id/bank-details', getAdminUserBankDetails);
@@ -218,6 +227,7 @@ router.delete('/partner-products/:id', deletePartnerProduct);
 router.get('/partner-orders', getPartnerOrders);
 router.get('/partner-orders/available-tags', getAvailablePartnerTags);
 router.put('/partner-orders/:id/status', updatePartnerOrderStatus);
+router.post('/partner-orders/:id/shipprime-label', generateShipPrimePartnerLabel);
 router.post('/partner-orders/:id/shipprime-cancel', cancelShipPrimePartnerOrder);
 router.post('/partner-orders/:id/shipprime-return', returnShipPrimePartnerOrder);
 
