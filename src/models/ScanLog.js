@@ -38,7 +38,16 @@ const scanLogSchema = new mongoose.Schema({
     longitude: { type: Number },
     accuracy: { type: Number }
   },
-  notes: { type: String }
+  notes: { type: String },
+  callProvider: { type: String },
+  callId: { type: String, index: true },
+  maskedSessionId: { type: String, index: true },
+  cdrId: { type: String },
+  virtualNumber: { type: String },
+  callStatus: { type: String },
+  callDurationSeconds: { type: Number },
+  recordingUrl: { type: String },
+  callMetadata: { type: Object }
 }, { timestamps: true });
 
 export default mongoose.model('ScanLog', scanLogSchema);

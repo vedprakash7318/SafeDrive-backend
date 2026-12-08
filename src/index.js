@@ -20,12 +20,17 @@ import { initShipprimeCron } from './cron/shipprimeSync.js';
 initShipprimeCron();
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Middleware
 app.use(helmet());
 // cors
 app.use(cors());
-app.use(express.json());
+app.use(express.json({
+  verify: (req, res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(morgan('dev'));
 
 // Basic Route

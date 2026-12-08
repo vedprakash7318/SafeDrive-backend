@@ -239,7 +239,15 @@ export const verifyAndAllocateQR = async (req, res) => {
       paymentMethod // NEW
     } = req.body;
 
-    if (!name || !phone || !address) {
+    let resolvedAddress = (address || '').trim();
+    if (!resolvedAddress && productId && productId.match(/^[0-9a-fA-F]{24}$/)) {
+      const prodCheck = await Product.findById(productId);
+      if (prodCheck && prodCheck.qrType === 'DIGITAL') {
+        resolvedAddress = 'Instant Digital Delivery';
+      }
+    }
+
+    if (!name || !phone || !resolvedAddress) {
       return res.status(400).json({ success: false, message: 'All contact and delivery details are required.' });
     }
 
@@ -334,9 +342,9 @@ export const verifyAndAllocateQR = async (req, res) => {
           phone: normalized10Phone,
           email: cleanEmail || `${normalized10Phone}@safedrive.local`,
           gender: cleanGender,
-          address: address.trim(),
-          city: (city || '').trim(),
-          state: (state || '').trim(),
+          address: resolvedAddress,
+          city: (city || (isDigital ? 'Online' : '')).trim(),
+          state: (state || (isDigital ? 'Online' : '')).trim(),
           pincode: cleanPincode,
           landmark: cleanLandmark,
           isEmailVerified: true,
@@ -362,7 +370,7 @@ export const verifyAndAllocateQR = async (req, res) => {
       if (cleanEmail) user.email = cleanEmail;
       user.phone = normalized10Phone;
       if (cleanGender) user.gender = cleanGender;
-      if (address && address.trim()) user.address = address.trim();
+      if (resolvedAddress) user.address = resolvedAddress;
       if (city) user.city = city.trim();
       if (state) user.state = state.trim();
       if (pincode) user.pincode = cleanPincode;

@@ -16,7 +16,12 @@ import AuditLog from '../models/AuditLog.js';
 import Notification from '../models/Notification.js';
 import FAQ from '../models/FAQ.js';
 import { sendFCMNotificationToUser } from '../utils/fcmSender.js';
-import { initiateExotelMaskedCall } from '../utils/exotel.js';
+import {
+  initiateOmixoMaskedCall,
+  createOmixoMaskedSession,
+  verifyOmixoWebhookSignature,
+  extractLast10Digits
+} from '../utils/omixo.js';
 import { sendQRActivationEmail } from '../utils/emailService.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -752,6 +757,13 @@ export const initiateCall = async (req, res) => {
     const { callerPhone, scannerPhone, reason } = req.body;
     const cleanScanner = (callerPhone || scannerPhone || '').trim().replace(/\D/g, '').slice(-10);
 
+    if (!cleanScanner || cleanScanner.length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid 10-digit mobile number is required to initiate a masked call.'
+      });
+    }
+
     const qr = await QRCode.findOne({ publicToken: token }).populate('userId').populate('vehicleId');
 
     if (!qr || qr.status !== 'ACTIVE') {
@@ -807,27 +819,49 @@ export const initiateCall = async (req, res) => {
     }
 
     const targetOwnerPhone = qr.userId?.phone || qr.activationPhone || '';
-
-    // Initiate Exotel Masked Call Bridge
-    let exotelResponse = null;
-    if (cleanScanner && targetOwnerPhone) {
-      try {
-        exotelResponse = await initiateExotelMaskedCall({
-          citizenPhone: cleanScanner,
-          ownerPhone: targetOwnerPhone,
-          customField: `token:${token},vehicle:${qr.vehicleId?.vehicleNumber || qr.productId}`
-        });
-      } catch (exErr) {
-        console.error('Exotel bridge error:', exErr.message);
-      }
+    if (!targetOwnerPhone || targetOwnerPhone.replace(/\D/g, '').length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Owner contact number is not configured for this tag.'
+      });
     }
 
-    const isExotelSuccess = exotelResponse && exotelResponse.success;
+    // Initiate Omixo AI Masked Call (Click-to-Call or PIN Connect)
+    const callMode = (process.env.OMIXO_CALL_MODE || 'click_to_call').trim().toLowerCase();
+    const tagLabel = qr.vehicleId?.vehicleNumber || qr.vehicleId?.itemName || qr.productId || token;
+    let omixoResponse = null;
 
-    if (!isExotelSuccess) {
-      return res.status(500).json({
+    try {
+      if (callMode === 'pin_connect') {
+        const defaultWebhookUrl = `${req.protocol}://${req.get('host')}/api/public/webhooks/omixo`;
+        omixoResponse = await createOmixoMaskedSession({
+          citizenPhone: cleanScanner,
+          ownerPhone: targetOwnerPhone,
+          purpose: `${tagLabel} - ${reason || 'Voice Call Inquiry'}`,
+          timeLimit: 300,
+          ttlMinutes: 15,
+          maxUses: 1,
+          webhookUrl: process.env.OMIXO_WEBHOOK_URL?.trim() || defaultWebhookUrl
+        });
+      } else {
+        omixoResponse = await initiateOmixoMaskedCall({
+          citizenPhone: cleanScanner,
+          ownerPhone: targetOwnerPhone
+        });
+      }
+    } catch (omixoErr) {
+      console.error('Omixo call bridge error:', omixoErr.message);
+    }
+
+    const isOmixoSuccess = Boolean(omixoResponse && omixoResponse.success);
+
+    if (!isOmixoSuccess) {
+      const statusCode = omixoResponse?.errorCode === 'rate_limited' ? 429 : 500;
+      return res.status(statusCode).json({
         success: false,
-        message: 'Failed to initiate secure masked call. Please try again later or use the messaging feature.'
+        message: omixoResponse?.errorCode === 'rate_limited'
+          ? 'Call service is temporarily busy. Please wait a moment and try again.'
+          : 'Failed to initiate secure masked call. Please try again later or use the messaging feature.'
       });
     }
 
@@ -855,12 +889,16 @@ export const initiateCall = async (req, res) => {
         category: 'CALL',
         quantity: 1,
         balanceAfter: updatedWallet.callBalance,
-        reason: isExotelSuccess ? 'Public Scan Voice Call connected via Exotel Bridge' : 'Public Scan Voice Call initiated'
+        reason: omixoResponse.mode === 'PIN_CONNECT'
+          ? 'Public Scan PIN Connect session created via Omixo'
+          : 'Public Scan Voice Call connected via Omixo Bridge'
       });
     }
 
     const userAgent = req.headers['user-agent'] || '';
     const device = /mobile/i.test(userAgent) ? 'Mobile' : 'Desktop';
+    const refId = omixoResponse.callId || omixoResponse.sessionId || 'N/A';
+
     await ScanLog.create({
       qrId: qr._id,
       copyCode: qr.copyCode,
@@ -873,9 +911,14 @@ export const initiateCall = async (req, res) => {
       callerPhone: cleanScanner,
       scannerPhone: cleanScanner,
       reason: reason || 'Voice Call Inquiry',
-      notes: isExotelSuccess
-        ? `Call from (+91 ${cleanScanner || 'Unknown'}) to Owner (+91 ${targetOwnerPhone}) | Reason: ${reason || 'Vehicle Inquiry'} (Exotel Sid: ${exotelResponse.callSid})`
-        : `Call from (+91 ${cleanScanner || 'Unknown'}) to Owner (+91 ${targetOwnerPhone}) | Reason: ${reason || 'Vehicle Inquiry'}`,
+      notes: omixoResponse.mode === 'PIN_CONNECT'
+        ? `PIN Connect session from (+91 ${cleanScanner}) to Owner (+91 ${targetOwnerPhone}) | Reason: ${reason || 'Vehicle Inquiry'} (Omixo Session: ${refId})`
+        : `Call from (+91 ${cleanScanner}) to Owner (+91 ${targetOwnerPhone}) | Reason: ${reason || 'Vehicle Inquiry'} (Omixo Call ID: ${refId})`,
+      callProvider: 'OMIXO',
+      callId: omixoResponse.callId || undefined,
+      maskedSessionId: omixoResponse.sessionId || undefined,
+      virtualNumber: omixoResponse.callerId || undefined,
+      callStatus: omixoResponse.mode === 'PIN_CONNECT' ? 'session_created' : 'initiated',
       ipAddress,
       userAgent,
       device
@@ -883,7 +926,6 @@ export const initiateCall = async (req, res) => {
 
     // Create In-App Notification for Owner
     if (qr.userId?._id) {
-      const tagLabel = qr.vehicleId?.vehicleNumber || qr.vehicleId?.itemName || qr.productId || 'Tag';
       await Notification.create({
         userId: qr.userId._id,
         title: `📞 Incoming Call Alert: ${tagLabel}`,
@@ -891,21 +933,164 @@ export const initiateCall = async (req, res) => {
         type: 'CALL_ALERT',
         qrId: qr._id,
         vehicleNumber: qr.vehicleId?.vehicleNumber,
-        metadata: { reason, token, callSid: exotelResponse?.callSid }
+        metadata: {
+          reason,
+          token,
+          provider: 'OMIXO',
+          mode: omixoResponse.mode,
+          callId: omixoResponse.callId || null,
+          sessionId: omixoResponse.sessionId || null
+        }
       });
     }
 
+    const responseMessage = omixoResponse.mode === 'PIN_CONNECT'
+      ? `📞 Secure PIN Ready! Dial ${omixoResponse.callerId || 'the masked number'} and enter PIN ${omixoResponse.pin} to speak with the owner.`
+      : '📞 Masked Call Initiated! Omixo is connecting your phone. Please answer the incoming call to speak with the owner securely.';
+
     res.json({
       success: true,
-      masked: isExotelSuccess,
-      callSid: exotelResponse?.callSid,
-      provider: isExotelSuccess ? 'EXOTEL' : 'DIRECT',
-      message: '📞 Masked Call Initiated! Exotel is connecting your phone. Please answer the incoming call to speak with the owner securely.',
+      masked: true,
+      provider: 'OMIXO',
+      mode: omixoResponse.mode,
+      callId: omixoResponse.callId || null,
+      callSid: omixoResponse.callId || omixoResponse.sessionId || null,
+      callerId: omixoResponse.callerId || null,
+      virtualNumber: omixoResponse.callerId || null,
+      sessionId: omixoResponse.sessionId || null,
+      pin: omixoResponse.pin || null,
+      dialNumber: omixoResponse.callerId || null,
+      expiresAt: omixoResponse.expiresAt || null,
+      message: responseMessage,
       cooldownSeconds: cooldownSeconds,
       remainingCalls: updatedWallet ? updatedWallet.callBalance : wallet.callBalance
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const handleOmixoWebhook = async (req, res) => {
+  try {
+    const signatureHeader = req.headers['x-omixo-signature'];
+    const eventHeader = req.headers['x-omixo-event'];
+    const hasSigningSecret = Boolean((process.env.OMIXO_WEBHOOK_SECRET || '').trim());
+
+    if (hasSigningSecret && (signatureHeader || eventHeader)) {
+      const isValid = verifyOmixoWebhookSignature({
+        rawBody: req.rawBody,
+        signatureHeader
+      });
+      if (!isValid) {
+        return res.status(401).json({ ok: false, error: 'invalid_signature', message: 'Invalid X-Omixo-Signature.' });
+      }
+    }
+
+    const body = req.body || {};
+    const eventName = String(eventHeader || body.event || '').trim();
+    const payload = (body.data && typeof body.data === 'object' && !Array.isArray(body.data))
+      ? { ...body, ...body.data }
+      : body;
+
+    const callId = payload.call_id || payload.uuid || null;
+    const sessionId = payload.session_id != null ? String(payload.session_id) : null;
+    const cdrId = payload.cdr_id != null ? String(payload.cdr_id) : null;
+
+    let scanLog = null;
+
+    if (callId) {
+      scanLog = await ScanLog.findOne({
+        eventType: 'CALL_INITIATED',
+        callId: String(callId)
+      }).sort({ createdAt: -1 });
+    }
+
+    if (!scanLog && sessionId) {
+      scanLog = await ScanLog.findOne({
+        eventType: 'CALL_INITIATED',
+        maskedSessionId: sessionId
+      }).sort({ createdAt: -1 });
+    }
+
+    // Fallback: match a recent Omixo call initiated in the last 2 hours by caller/callee phone
+    if (!scanLog) {
+      const candidatePhones = [
+        extractLast10Digits(payload.caller),
+        extractLast10Digits(payload.caller_id_number),
+        extractLast10Digits(payload.from),
+        extractLast10Digits(payload.owner_number),
+        extractLast10Digits(payload.bridged_to),
+        extractLast10Digits(payload.call_to_number),
+        extractLast10Digits(payload.to)
+      ].filter(Boolean);
+
+      if (candidatePhones.length > 0) {
+        const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+        scanLog = await ScanLog.findOne({
+          eventType: 'CALL_INITIATED',
+          callProvider: 'OMIXO',
+          createdAt: { $gte: twoHoursAgo },
+          $or: [
+            { callerPhone: { $in: candidatePhones } },
+            { scannerPhone: { $in: candidatePhones } }
+          ]
+        }).sort({ createdAt: -1 });
+      }
+    }
+
+    if (scanLog) {
+      const rawStatus = payload.call_status || payload.disposition || (
+        eventName === 'call_connected' ? 'connected'
+          : eventName === 'call.missed' ? 'missed'
+          : (eventName === 'call_completed' || eventName === 'call.completed') ? 'completed'
+          : ''
+      );
+      const normalizedStatus = rawStatus
+        ? String(rawStatus).trim().toLowerCase().replace(/\s+/g, '_')
+        : scanLog.callStatus;
+
+      const durationCandidate = payload.billsec ?? payload.duration;
+      const durationSec = durationCandidate !== undefined && durationCandidate !== null && !Number.isNaN(Number(durationCandidate))
+        ? Number(durationCandidate)
+        : undefined;
+
+      scanLog.callProvider = 'OMIXO';
+      if (callId && !scanLog.callId) scanLog.callId = String(callId);
+      if (sessionId && !scanLog.maskedSessionId) scanLog.maskedSessionId = sessionId;
+      if (cdrId) scanLog.cdrId = cdrId;
+      if (normalizedStatus) scanLog.callStatus = normalizedStatus;
+      if (durationSec !== undefined) scanLog.callDurationSeconds = durationSec;
+      if (payload.recording_url) scanLog.recordingUrl = String(payload.recording_url).trim();
+
+      scanLog.callMetadata = {
+        ...(scanLog.callMetadata || {}),
+        lastEvent: eventName || scanLog.callMetadata?.lastEvent,
+        disposition: payload.disposition || payload.call_status || scanLog.callMetadata?.disposition,
+        hangupCause: payload.hangup_cause || scanLog.callMetadata?.hangupCause,
+        cost: payload.cost !== undefined ? payload.cost : scanLog.callMetadata?.cost,
+        startStamp: payload.start_stamp || payload.at || scanLog.callMetadata?.startStamp,
+        answerStamp: payload.answer_stamp || scanLog.callMetadata?.answerStamp,
+        endStamp: payload.end_stamp || scanLog.callMetadata?.endStamp,
+        updatedAt: new Date().toISOString()
+      };
+
+      const statusLabel = (payload.disposition || normalizedStatus || eventName || 'UPDATED').toString().toUpperCase();
+      const durationSuffix = durationSec !== undefined ? ` (${durationSec}s)` : '';
+      const baseNotes = (scanLog.notes || '').replace(/\s*\|\s*Omixo Status:.*$/, '');
+      scanLog.notes = `${baseNotes} | Omixo Status: ${statusLabel}${durationSuffix}`.trim();
+
+      await scanLog.save();
+    }
+
+    return res.status(200).json({
+      ok: true,
+      received: true,
+      event: eventName || 'unknown',
+      matched: Boolean(scanLog)
+    });
+  } catch (error) {
+    console.error('Omixo Webhook Error:', error);
+    return res.status(500).json({ ok: false, message: error.message });
   }
 };
 

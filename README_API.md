@@ -224,7 +224,7 @@ Verifies OTP and returns user data + JWT token *(Test OTP is `123456`)*.
   "unitPrice": 299,
   "quantity": 2,
   "currency": "INR",
-  "keyId": "rzp_test_6kz5nGEzi8uXRw"
+  "keyId": "rzp_live_HGCsLV5PjSYo8F"
 }
 ```
 
@@ -349,7 +349,7 @@ Caller enters last 4 digits (e.g. `2024` for `RJ14-AB-2024`) to unlock call & me
 ---
 
 ### 4.4 Initiate Masked Call to Owner
-Connects call without exposing owner's private phone number.
+Connects call via Omixo AI without exposing owner's or caller's private phone number.
 - **Method:** `POST`
 - **URL:** `/public/qr/:token/call`
 - **Auth:** No
@@ -357,7 +357,8 @@ Connects call without exposing owner's private phone number.
 #### Request Body:
 ```json
 {
-  "last4Digits": "2024",
+  "callerPhone": "7817095043",
+  "scannerPhone": "7817095043",
   "reason": "Vehicle Blocking Parking / Driveway"
 }
 ```
@@ -365,9 +366,16 @@ Connects call without exposing owner's private phone number.
 ```json
 {
   "success": true,
-  "callMode": "DIRECT_TEL",
-  "dialNumber": "+919876543210",
-  "message": "Call initiated successfully"
+  "masked": true,
+  "provider": "OMIXO",
+  "mode": "CLICK_TO_CALL",
+  "callId": "1723712345.678",
+  "callSid": "1723712345.678",
+  "callerId": "915226523606",
+  "virtualNumber": "915226523606",
+  "message": "📞 Masked Call Initiated! Omixo is connecting your phone. Please answer the incoming call to speak with the owner securely.",
+  "cooldownSeconds": 60,
+  "remainingCalls": 9
 }
 ```
 

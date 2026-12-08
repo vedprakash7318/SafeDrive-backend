@@ -5,6 +5,7 @@ import {
   verifyPlateLast4Digits,
   registerQR,
   initiateCall,
+  handleOmixoWebhook,
   initiateMessage,
   sendPushNotification,
   triggerEmergency,
@@ -34,6 +35,7 @@ router.post('/qr/:token/claim', claimPhysicalQR);
 router.post('/qr/:token/verify-plate', verifyPlateLast4Digits);
 router.post('/qr/:token/register', registerQR);
 router.post('/qr/:token/call', initiateCall);
+router.post('/webhooks/omixo', handleOmixoWebhook);
 router.post('/qr/:token/message', initiateMessage);
 router.post('/qr/:token/push-notification', sendPushNotification);
 router.post('/qr/:token/emergency', triggerEmergency);
