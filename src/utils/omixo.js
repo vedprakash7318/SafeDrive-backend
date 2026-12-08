@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import http from 'http';
+import https from 'https';
 
 const DEFAULT_OMIXO_BASE_URL = 'https://api.omixo.ai/api/v1';
 const REQUEST_TIMEOUT_MS = 15000;
@@ -34,6 +36,56 @@ export const extractLast10Digits = (phone) => {
   return digits.length >= 10 ? digits.slice(-10) : '';
 };
 
+const httpJsonRequest = (urlString, { method = 'GET', headers = {}, body } = {}) =>
+  new Promise((resolve, reject) => {
+    const parsed = new URL(urlString);
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const payload = body !== undefined ? JSON.stringify(body) : null;
+
+    const reqHeaders = { ...headers };
+    if (payload !== null) {
+      reqHeaders['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    const req = transport.request(
+      parsed,
+      { method, headers: reqHeaders },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          const rawText = Buffer.concat(chunks).toString('utf8');
+          resolve({
+            status: res.statusCode || 0,
+            ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
+            rawText
+          });
+        });
+      }
+    );
+
+    req.setTimeout(REQUEST_TIMEOUT_MS, () => {
+      const err = new Error(`Omixo request timed out after ${REQUEST_TIMEOUT_MS}ms`);
+      err.name = 'TimeoutError';
+      req.destroy(err);
+    });
+
+    req.on('error', reject);
+
+    if (payload !== null) {
+      req.write(payload);
+    }
+    req.end();
+  });
+
+const formatOmixoErrorMessage = (data, status) => {
+  if (data?.errors && typeof data.errors === 'object') {
+    const details = Object.values(data.errors).flat().filter(Boolean).join(' ');
+    if (details) return details;
+  }
+  return data?.message || `Omixo API error (${status})`;
+};
+
 const omixoRequest = async (path, { method = 'GET', body } = {}) => {
   const { apiKey, baseUrl } = getOmixoConfig();
 
@@ -56,19 +108,17 @@ const omixoRequest = async (path, { method = 'GET', body } = {}) => {
   }
 
   try {
-    const response = await fetch(`${baseUrl}${path}`, {
+    const response = await httpJsonRequest(`${baseUrl}${path}`, {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      body
     });
 
-    const rawText = await response.text();
     let data = {};
     try {
-      data = rawText ? JSON.parse(rawText) : {};
+      data = response.rawText ? JSON.parse(response.rawText) : {};
     } catch {
-      data = { message: rawText };
+      data = { message: response.rawText };
     }
 
     if (!response.ok || data?.ok === false) {
@@ -77,7 +127,7 @@ const omixoRequest = async (path, { method = 'GET', body } = {}) => {
         configured: true,
         status: response.status,
         error: data?.error || `http_${response.status}`,
-        message: data?.message || `Omixo API error (${response.status})`,
+        message: formatOmixoErrorMessage(data, response.status),
         raw: data
       };
     }
@@ -117,6 +167,11 @@ export const initiateOmixoMaskedCall = async ({
     return {
       success: false,
       configured: Boolean(config.apiKey),
+      mode: 'CLICK_TO_CALL',
+      provider: 'OMIXO',
+      status: 0,
+      errorCode: 'invalid_caller_phone',
+      error: 'Invalid citizen caller phone number.',
       message: 'Invalid citizen caller phone number.'
     };
   }
@@ -125,6 +180,11 @@ export const initiateOmixoMaskedCall = async ({
     return {
       success: false,
       configured: Boolean(config.apiKey),
+      mode: 'CLICK_TO_CALL',
+      provider: 'OMIXO',
+      status: 0,
+      errorCode: 'invalid_owner_phone',
+      error: 'Invalid owner target phone number.',
       message: 'Invalid owner target phone number.'
     };
   }
@@ -141,10 +201,27 @@ export const initiateOmixoMaskedCall = async ({
     payload.caller_id = resolvedCallerId;
   }
 
-  const res = await omixoRequest('/calls/click-to-call', {
+  let res = await omixoRequest('/calls/click-to-call', {
     method: 'POST',
     body: payload
   });
+
+  // If explicit caller_id is rejected by Omixo, retry once letting Omixo pick the workspace default DID
+  if (
+    !res.ok &&
+    resolvedCallerId &&
+    [400, 403, 422].includes(res.status) &&
+    /(caller_id|caller id|did)/i.test(`${res.error || ''} ${res.message || ''} ${JSON.stringify(res.raw || {})}`)
+  ) {
+    console.warn('Omixo caller_id rejected, retrying click-to-call with workspace default DID:', res.message);
+    res = await omixoRequest('/calls/click-to-call', {
+      method: 'POST',
+      body: {
+        agent: formattedCitizen,
+        destination: formattedOwner
+      }
+    });
+  }
 
   if (!res.ok) {
     console.error('Omixo Click-to-Call Error:', res.status, res.error, res.message);
@@ -153,6 +230,7 @@ export const initiateOmixoMaskedCall = async ({
       configured: res.configured,
       mode: 'CLICK_TO_CALL',
       provider: 'OMIXO',
+      status: res.status,
       errorCode: res.error,
       error: res.message,
       message: `Omixo Call Service: ${res.message}`
@@ -198,6 +276,11 @@ export const createOmixoMaskedSession = async ({
     return {
       success: false,
       configured: Boolean(config.apiKey),
+      mode: 'PIN_CONNECT',
+      provider: 'OMIXO',
+      status: 0,
+      errorCode: 'invalid_owner_phone',
+      error: 'Invalid owner target phone number.',
       message: 'Invalid owner target phone number.'
     };
   }
@@ -233,6 +316,7 @@ export const createOmixoMaskedSession = async ({
       configured: res.configured,
       mode: 'PIN_CONNECT',
       provider: 'OMIXO',
+      status: res.status,
       errorCode: res.error,
       error: res.message,
       message: `Omixo PIN Connect: ${res.message}`

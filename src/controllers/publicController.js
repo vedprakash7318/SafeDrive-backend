@@ -856,10 +856,20 @@ export const initiateCall = async (req, res) => {
     const isOmixoSuccess = Boolean(omixoResponse && omixoResponse.success);
 
     if (!isOmixoSuccess) {
-      const statusCode = omixoResponse?.errorCode === 'rate_limited' ? 429 : 500;
+      const errorCode = omixoResponse?.errorCode || 'call_bridge_failed';
+      const statusCode = errorCode === 'rate_limited' ? 429 : 500;
+      console.error('[Omixo Call Failed]', {
+        token,
+        callMode,
+        status: omixoResponse?.status,
+        errorCode,
+        error: omixoResponse?.error
+      });
       return res.status(statusCode).json({
         success: false,
-        message: omixoResponse?.errorCode === 'rate_limited'
+        errorCode,
+        detail: omixoResponse?.error || omixoResponse?.message || 'Omixo call initiation failed',
+        message: errorCode === 'rate_limited'
           ? 'Call service is temporarily busy. Please wait a moment and try again.'
           : 'Failed to initiate secure masked call. Please try again later or use the messaging feature.'
       });
